@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GRAPHICS_PRESETS, WORLD_RADIUS, ZONES } from '../core/constants';
 import { getTerrainColor, getTerrainHeight } from '../core/worldHeight';
 import { useGameStore } from '../../stores/useGameStore';
+import { TECH_TERMINALS } from '../combat/CombatSystem';
 
 // Deterministic pseudo-random helper so world layout is identical across reloads & saves
 function seededRandom(seed: number) {
@@ -19,6 +20,7 @@ function seededRandom(seed: number) {
 
 export const NovaFrontierWorld: React.FC = () => {
   const currentZone = useGameStore((s) => s.currentZone);
+  const hackedTerminalIds = useGameStore((s) => s.hackedTerminalIds);
   const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
   const preset = GRAPHICS_PRESETS[graphicsQuality];
   const { scene } = useThree();
@@ -458,6 +460,60 @@ export const NovaFrontierWorld: React.FC = () => {
           </mesh>
         </group>
       ))}
+
+      {/* ==================== RIPJAWS AQUATIC LAGOON ==================== */}
+      <group position={[-36, getTerrainHeight(-36, -14) + 0.16, -14]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[16.5, 36]} />
+          <meshStandardMaterial
+            color="#06b6d4"
+            emissive="#0891b2"
+            emissiveIntensity={0.45}
+            transparent
+            opacity={0.78}
+            roughness={0.12}
+            metalness={0.25}
+          />
+        </mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
+          <ringGeometry args={[16.2, 16.9, 36]} />
+          <meshBasicMaterial color="#22d3ee" side={THREE.DoubleSide} toneMapped={false} />
+        </mesh>
+      </group>
+
+      {/* ==================== GREY MATTER MICRO CONDUIT ARCH ==================== */}
+      <RigidBody type="fixed" colliders="cuboid">
+        <mesh position={[-15, 1.75, 16]} castShadow receiveShadow>
+          <boxGeometry args={[4.4, 1.5, 2.2]} />
+          <meshStandardMaterial color="#1e293b" metalness={0.65} roughness={0.3} />
+        </mesh>
+      </RigidBody>
+      <mesh position={[-15, 1.0, 16]}>
+        <boxGeometry args={[4.5, 0.12, 2.3]} />
+        <meshBasicMaterial color="#84cc16" toneMapped={false} />
+      </mesh>
+
+      {/* ==================== HACKABLE TECH TERMINALS (GREY MATTER & UPGRADE) ==================== */}
+      {TECH_TERMINALS.map((term) => {
+        const hacked = hackedTerminalIds.includes(term.id);
+        const y = getTerrainHeight(term.position[0], term.position[2]);
+        return (
+          <group key={term.id} position={[term.position[0], y, term.position[2]]}>
+            <mesh position={[0, 1.1, 0]} castShadow>
+              <boxGeometry args={[1.2, 2.2, 0.8]} />
+              <meshStandardMaterial color="#0f172a" metalness={0.75} roughness={0.25} />
+            </mesh>
+            <mesh position={[0, 1.45, 0.43]}>
+              <boxGeometry args={[0.9, 0.65, 0.06]} />
+              <meshBasicMaterial color={hacked ? '#39ff14' : '#f59e0b'} toneMapped={false} />
+            </mesh>
+            <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[1.1, 1.35, 20]} />
+              <meshBasicMaterial color={hacked ? '#39ff14' : '#f59e0b'} side={THREE.DoubleSide} toneMapped={false} />
+            </mesh>
+          </group>
+        );
+      })}
     </group>
   );
 };

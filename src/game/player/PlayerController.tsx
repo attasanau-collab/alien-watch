@@ -6,7 +6,7 @@ import { AlienCharacterModel } from '../aliens/AlienModels';
 import { FORMS } from '../aliens/alienData';
 import { WORLD_RADIUS } from '../core/constants';
 import { getTerrainHeight, getZoneAt } from '../core/worldHeight';
-import { runtime, spawnParticles } from '../core/runtime';
+import { isInWaterBasin, runtime, spawnParticles } from '../core/runtime';
 import { clearAllInputs, inputState, resetInputPresses } from '../../stores/useInputStore';
 import { useGameStore } from '../../stores/useGameStore';
 import { executePlayerAbility } from '../combat/CombatSystem';
@@ -16,9 +16,9 @@ export const PlayerController: React.FC = () => {
   const rbRef = useRef<RapierRigidBody>(null);
   const visualRef = useRef<THREE.Group>(null);
 
-  const phase = useGameStore((s) => s.phase);
   const currentForm = useGameStore((s) => s.currentForm);
   const formDef = FORMS[currentForm];
+  const collider = formDef.collider;
 
   const jumpsRemaining = useRef(1);
   const footstepTimer = useRef(0);
@@ -31,8 +31,19 @@ export const PlayerController: React.FC = () => {
       const store = useGameStore.getState();
       const code = e.code;
 
+      if (code === 'KeyM' && (store.phase === 'playing' || store.phase === 'paused' || store.phase === 'asset_manager')) {
+        if (store.phase === 'asset_manager') {
+          store.closeAssetManager();
+        } else {
+          store.openAssetManager();
+        }
+        return;
+      }
+
       if (code === 'Escape') {
-        if (store.phase === 'watch') {
+        if (store.phase === 'asset_manager') {
+          store.closeAssetManager();
+        } else if (store.phase === 'watch') {
           store.closeWatchWheel();
         } else if (store.phase === 'playing') {
           if (document.pointerLockElement) document.exitPointerLock();
@@ -224,13 +235,13 @@ export const PlayerController: React.FC = () => {
     const store = useGameStore.getState();
     const rb = rbRef.current;
 
-    // Handle pending teleport (New Game / Continue / Respawn)
+    // Handle explicit teleport ONLY on New Game / Continue / Respawn (NEVER on transformation!)
     if (rb && runtime.pendingTeleport) {
       const [tx, ty, tz] = runtime.pendingTeleport;
       const safeY = Math.max(ty, getTerrainHeight(tx, tz) + 1.6);
       rb.setTranslation({ x: tx, y: safeY, z: tz }, true);
       rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      runtime.playerPos.set(tx, safeY - 0.9, tz);
+      runtime.playerPos.set(tx, safeY + collider.visualYOffset, tz);
       runtime.pendingTeleport = null;
     }
 
@@ -243,10 +254,8 @@ export const PlayerController: React.FC = () => {
       return;
     }
 
-    // Core store tick (energy, form timer, respawns, toasts)
     store.tickGame(dt);
 
-    // Periodic Auto-Save every 30s
     autoSaveTimer.current += dt;
     if (autoSaveTimer.current >= 30) {
       autoSaveTimer.current = 0;
@@ -258,29 +267,31 @@ export const PlayerController: React.FC = () => {
     const tPos = rb.translation();
     const vel = rb.linvel();
     const groundY = getTerrainHeight(tPos.x, tPos.z);
-    const feetY = tPos.y - 0.95;
+    const halfSpan = collider.halfHeight + collider.radius;
+    const feetY = tPos.y - halfSpan;
 
-    // Safety floor clamp so player can NEVER fall through the world
-    if (feetY < groundY - 2.5) {
-      rb.setTranslation({ x: tPos.x, y: groundY + 1.5, z: tPos.z }, true);
-      rb.setLinvel({ x: vel.x, y: 0, z: vel.z }, true);
+    // Safety floor clamp so changing collider size (e.g. Grey Matter <-> Four Arms) never clips through ground!
+    if (feetY < groundY - 0.5) {
+      rb.setTranslation({ x: tPos.x, y: groundY + halfSpan + 0.12, z: tPos.z }, true);
+      if (vel.y < 0) rb.setLinvel({ x: vel.x, y: 0, z: vel.z }, true);
     }
 
-    // Keep player within Nova Frontier world boundary
     const distOrigin = Math.hypot(tPos.x, tPos.z);
     if (distOrigin > WORLD_RADIUS - 8) {
       const scale = (WORLD_RADIUS - 8) / distOrigin;
       rb.setTranslation({ x: tPos.x * scale, y: tPos.y, z: tPos.z * scale }, true);
     }
 
-    const grounded = feetY <= groundY + 0.35 && vel.y <= 0.65;
+    const inWater = isInWaterBasin(tPos.x, tPos.z);
+    runtime.playerInWater = inWater;
+
+    const grounded = feetY <= groundY + 0.4 && vel.y <= 0.65;
     runtime.playerGrounded = grounded;
     if (grounded) {
       jumpsRemaining.current = formDef.stats.canDoubleJump ? 2 : 1;
       runtime.playerFlying = false;
     }
 
-    // Read directional input (WASD + Virtual Joystick)
     let inX = (inputState.right ? 1 : 0) - (inputState.left ? 1 : 0) + inputState.joyX;
     let inZ = (inputState.backward ? 1 : 0) - (inputState.forward ? 1 : 0) + inputState.joyY;
     const mag = Math.hypot(inX, inZ);
@@ -289,7 +300,6 @@ export const PlayerController: React.FC = () => {
       inZ /= mag;
     }
 
-    // Camera-relative movement direction
     const camYaw = runtime.cameraYaw;
     const sinY = Math.sin(camYaw);
     const cosY = Math.cos(camYaw);
@@ -297,7 +307,8 @@ export const PlayerController: React.FC = () => {
     const moveZ = -inX * sinY + inZ * cosY;
 
     const isSprinting = inputState.sprint || mag > 0.92;
-    const targetSpeed = formDef.stats.speed * (isSprinting ? formDef.stats.sprintMultiplier : 1);
+    const waterMult = inWater ? (formDef.stats.canSwim ? formDef.stats.swimSpeedMultiplier ?? 1.8 : 0.72) : 1;
+    const targetSpeed = formDef.stats.speed * (isSprinting ? formDef.stats.sprintMultiplier : 1) * waterMult;
 
     let nextVx = vel.x;
     let nextVy = vel.y;
@@ -319,7 +330,7 @@ export const PlayerController: React.FC = () => {
       nextVz = THREE.MathUtils.lerp(vel.z, 0, Math.min(1, dt * drag));
     }
 
-    // Jump / Double Jump / Flight hover
+    // Jump / Double Jump / Flight (Stinkfly, Ghostfreak, Heatblast Fire Propulsion)
     if (inputState.jumpPressed) {
       if (jumpsRemaining.current > 0) {
         nextVy = formDef.stats.jumpForce;
@@ -331,15 +342,14 @@ export const PlayerController: React.FC = () => {
       }
     }
 
-    // Sustained Flight / Hover when holding SPACE for Sky Fang, Psychon, Cosmor
     if (formDef.stats.canFly && inputState.jump && !grounded) {
       runtime.playerFlying = true;
-      nextVy = THREE.MathUtils.lerp(nextVy, 5.2, dt * 6);
+      nextVy = THREE.MathUtils.lerp(nextVy, 5.5, dt * 6);
     } else if (runtime.playerFlying && formDef.stats.canFly) {
       nextVy = THREE.MathUtils.lerp(nextVy, 0.4, dt * 5);
     }
 
-    // Dodge Roll (C / Ctrl / Mobile Dodge)
+    // Dodge Roll
     if (inputState.dodgePressed && performance.now() > dodgeCooldown.current) {
       dodgeCooldown.current = performance.now() + 1100;
       const fx = Math.sin(runtime.playerYaw);
@@ -361,7 +371,7 @@ export const PlayerController: React.FC = () => {
         store.setLockedTarget(null);
       } else {
         let bestId: string | null = null;
-        let bestDist = 34;
+        let bestDist = 36;
         runtime.enemies.forEach((er, id) => {
           if (er.state === 'dead') return;
           const d = er.position.distanceTo(runtime.playerPos);
@@ -380,7 +390,6 @@ export const PlayerController: React.FC = () => {
       }
     }
 
-    // Update locked enemy HP indicator
     if (runtime.lockedEnemyId) {
       const eInfo = store.enemies.find((e) => e.id === runtime.lockedEnemyId);
       if (!eInfo || !eInfo.alive) {
@@ -391,7 +400,6 @@ export const PlayerController: React.FC = () => {
       }
     }
 
-    // Combat Ability Triggers
     const applyBoost = (bx: number, by: number, bz: number) => {
       nextVx = bx;
       nextVy = by;
@@ -417,19 +425,22 @@ export const PlayerController: React.FC = () => {
       executePlayerAbility(formDef.ultimate, 1, applyBoost);
     }
 
-    // Apply velocity to Rapier RigidBody
     rb.setLinvel({ x: nextVx, y: nextVy, z: nextVz }, true);
 
-    // Sync runtime player state
     runtime.playerPos.set(tPos.x, feetY, tPos.z);
     runtime.playerVel.set(nextVx, nextVy, nextVz);
     runtime.playerSpeed = Math.hypot(nextVx, nextVz);
 
-    // Update action state when timed action finishes
     if (performance.now() > runtime.playerActionUntil) {
-      if (!grounded) {
+      if (inWater && formDef.stats.canSwim) {
+        runtime.playerAction = 'swim';
+      } else if (runtime.playerFlying) {
+        runtime.playerAction = 'fly';
+      } else if (!grounded) {
         runtime.playerAction = nextVy > 0 ? 'jump' : 'fall';
-      } else if (runtime.playerSpeed > 9) {
+      } else if (runtime.playerSpeed > 11) {
+        runtime.playerAction = 'sprint';
+      } else if (runtime.playerSpeed > 6.5) {
         runtime.playerAction = 'run';
       } else if (runtime.playerSpeed > 0.4) {
         runtime.playerAction = 'walk';
@@ -438,21 +449,18 @@ export const PlayerController: React.FC = () => {
       }
     }
 
-    // Footsteps SFX
     if (grounded && runtime.playerSpeed > 1.2) {
       footstepTimer.current -= dt;
       if (footstepTimer.current <= 0) {
         audioManager.playFootstep();
-        footstepTimer.current = runtime.playerSpeed > 9 ? 0.28 : 0.42;
+        footstepTimer.current = runtime.playerSpeed > 9 ? 0.25 : 0.42;
       }
     }
 
-    // Update visual mesh rotation
     if (visualRef.current) {
       visualRef.current.rotation.y = runtime.playerYaw;
     }
 
-    // Detect Zone transitions
     const zoneNow = getZoneAt(tPos.x, tPos.z);
     if (zoneNow !== store.currentZone) {
       store.enterZone(zoneNow);
@@ -471,8 +479,9 @@ export const PlayerController: React.FC = () => {
       enabledRotations={[false, false, false]}
       linearDamping={0.4}
     >
-      <CapsuleCollider args={[0.55, 0.4]} />
-      <group ref={visualRef} position={[0, -0.95, 0]}>
+      {/* Dynamic Per-Alien Collider (e.g. tiny for Grey Matter, colossal for Four Arms!) */}
+      <CapsuleCollider key={currentForm} args={[collider.halfHeight, collider.radius]} />
+      <group ref={visualRef} position={[0, collider.visualYOffset, 0]}>
         <AlienCharacterModel form={currentForm} />
       </group>
     </RigidBody>

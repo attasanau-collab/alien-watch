@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Crosshair,
   Flame,
+  FolderCog,
   Maximize2,
   Pause,
   Shield,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { FORMS } from '../../game/aliens/alienData';
 import { ZONES } from '../../game/core/constants';
+import { runtime } from '../../game/core/runtime';
 import { BOSS_META } from '../../game/enemies/enemyData';
 import { useGameStore } from '../../stores/useGameStore';
 import { inputState } from '../../stores/useInputStore';
@@ -46,6 +48,7 @@ export const HUD: React.FC = () => {
   const settings = useGameStore((s) => s.settings);
 
   const openWatchWheel = useGameStore((s) => s.openWatchWheel);
+  const openAssetManager = useGameStore((s) => s.openAssetManager);
   const setPhase = useGameStore((s) => s.setPhase);
   const updateSettings = useGameStore((s) => s.updateSettings);
 
@@ -338,6 +341,14 @@ export const HUD: React.FC = () => {
           <div className="ui-interactive" style={{ display: 'flex', gap: 6, pointerEvents: 'auto' }}>
             <button
               className="sci-panel"
+              title="Developer Asset Manager (M)"
+              onClick={openAssetManager}
+              style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#39ff14' }}
+            >
+              <FolderCog size={16} />
+            </button>
+            <button
+              className="sci-panel"
               title="เปิด/ปิดเสียง"
               onClick={() => updateSettings({ muted: !settings.muted })}
               style={{ width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#e2e8f0' }}
@@ -590,14 +601,47 @@ export const HUD: React.FC = () => {
             style={{
               fontSize: 11,
               color: '#94a3b8',
-              background: 'rgba(4, 10, 24, 0.72)',
+              background: 'rgba(4, 10, 24, 0.76)',
               padding: '4px 12px',
               borderRadius: 99,
               border: '1px solid rgba(255,255,255,0.08)',
               whiteSpace: 'nowrap',
             }}
           >
-            WASD เดิน • SHIFT วิ่ง • SPACE กระโดด{formDef.stats.canFly ? '/บิน' : ''} • ลากเมาส์หมุนกล้อง • Q นาฬิกา • F โจมตี • 1/2/R สกิล • C หลบ • TAB ล็อคเป้า
+            WASD เดิน • SHIFT วิ่ง • SPACE กระโดด{formDef.stats.canFly ? '/บิน' : ''} • Q Classic Omnitrix • F/1/2/R สกิล • M Asset Manager • TAB ล็อคเป้า
+          </div>
+        )}
+      </div>
+
+      {/* Active Classic Power Status Indicators (XLR8 Slow-Mo / Wildmutt Tracking / Ghostfreak Intangible / Ripjaws Aquatic) */}
+      <div
+        style={{
+          position: 'absolute',
+          left: 14,
+          bottom: 16,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 5,
+        }}
+      >
+        {performance.now() < runtime.slowMoUntil && (
+          <div className="sci-panel" style={{ padding: '4px 10px', borderColor: '#38bdf8', color: '#38bdf8', fontSize: 11, fontWeight: 900 }}>
+            ⚡ XLR8 SLOW-MOTION ACTIVE
+          </div>
+        )}
+        {performance.now() < runtime.trackingUntil && (
+          <div className="sci-panel" style={{ padding: '4px 10px', borderColor: '#f97316', color: '#fdba74', fontSize: 11, fontWeight: 900 }}>
+            🐾 WILDMUTT SENSORY TRACKING (+25% DMG)
+          </div>
+        )}
+        {performance.now() < runtime.playerIntangibleUntil && (
+          <div className="sci-panel" style={{ padding: '4px 10px', borderColor: '#c084fc', color: '#e879f9', fontSize: 11, fontWeight: 900 }}>
+            👻 GHOSTFREAK INTANGIBLE & INVISIBLE
+          </div>
+        )}
+        {currentForm === 'ripjaws' && runtime.playerInWater && (
+          <div className="sci-panel" style={{ padding: '4px 10px', borderColor: '#22d3ee', color: '#67e8f9', fontSize: 11, fontWeight: 900 }}>
+            🌊 RIPJAWS AQUATIC BOOST (SPEED + REGEN)
           </div>
         )}
       </div>

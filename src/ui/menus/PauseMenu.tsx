@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowUpCircle,
   BookOpen,
+  FolderCog,
   Home,
   Package,
   Play,
@@ -28,6 +29,7 @@ export const PauseMenu: React.FC = () => {
   const settings = useGameStore((s) => s.settings);
 
   const setPhase = useGameStore((s) => s.setPhase);
+  const openAssetManager = useGameStore((s) => s.openAssetManager);
   const saveGame = useGameStore((s) => s.saveGame);
   const upgradeAlienSkill = useGameStore((s) => s.upgradeAlienSkill);
   const upgradeWatch = useGameStore((s) => s.upgradeWatch);
@@ -89,6 +91,9 @@ export const PauseMenu: React.FC = () => {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="sci-btn primary" style={{ padding: '8px 16px' }} onClick={() => setPhase('playing')}>
               <Play size={16} /> Resume
+            </button>
+            <button className="sci-btn" style={{ padding: '8px 14px', borderColor: '#39ff14', color: '#86efac' }} onClick={openAssetManager}>
+              <FolderCog size={16} /> Asset Manager
             </button>
             <button className="sci-btn" style={{ padding: '8px 14px' }} onClick={() => saveGame(false)}>
               <Save size={16} /> Save Game

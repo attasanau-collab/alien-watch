@@ -10,7 +10,15 @@ export interface ActiveProjectile {
   damage: number;
   life: number;
   maxLife: number;
-  effectType: 'fire' | 'water' | 'earth' | 'speed' | 'psychic' | 'air' | 'electric' | 'shadow' | 'nature' | 'cosmic' | 'enemy';
+  effectType:
+    | 'fire'
+    | 'crystal'
+    | 'speed'
+    | 'tech'
+    | 'slime'
+    | 'ghost'
+    | 'aquatic'
+    | 'enemy';
   piercing?: boolean;
   aoeRadius?: number;
   stunDuration?: number;
@@ -61,14 +69,34 @@ export const runtime = {
   playerSpeed: 0,
   playerGrounded: true,
   playerFlying: false,
-  playerAction: 'idle' as 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'dodge' | 'attack' | 'skill' | 'transform',
+  playerInWater: false,
+  playerAction: 'idle' as
+    | 'idle'
+    | 'walk'
+    | 'run'
+    | 'sprint'
+    | 'jump'
+    | 'fall'
+    | 'dodge'
+    | 'attack'
+    | 'skill'
+    | 'fly'
+    | 'swim'
+    | 'transform',
   playerActionUntil: 0,
   playerCombo: 0,
   playerComboResetAt: 0,
   playerShieldUntil: 0,
   playerCloakUntil: 0,
+  playerIntangibleUntil: 0,
   playerInvulnUntil: 0,
   playerHitFlashUntil: 0,
+
+  // Classic Alien Special Status Timers
+  slowMoUntil: 0,
+  slowMoFactor: 0.28, // Enemy/projectile time scale during XLR8 Hyper-Speed
+  trackingUntil: 0, // Wildmutt sensory tracking highlight
+  assimilateUntil: 0, // Upgrade tech assimilation buff
 
   // Camera
   cameraYaw: Math.PI,
@@ -83,7 +111,7 @@ export const runtime = {
   // Transformation FX state
   transformActive: false,
   transformProgress: 0,
-  transformColor: '#00ff88',
+  transformColor: '#39ff14',
   transformTargetName: '',
 
   // Combat entities
@@ -92,7 +120,7 @@ export const runtime = {
   waves: [] as ActiveWave[],
   particleQueue: [] as ParticleBurstRequest[],
 
-  // Teleport request (used on Load Save / Reset / Respawn)
+  // Teleport request (ONLY used on New Game / Continue / Respawn — NEVER on Transform!)
   pendingTeleport: null as [number, number, number] | null,
 
   // Global counters
@@ -133,4 +161,9 @@ export function spawnShockwave(
     maxLife: duration,
     height,
   });
+}
+
+export function isInWaterBasin(x: number, z: number): boolean {
+  // Scenic Aquatic Lagoon between Nova City & Crystal Forest for Ripjaws swimming
+  return Math.hypot(x - -36, z - -14) < 16.5;
 }

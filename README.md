@@ -1,85 +1,112 @@
-# ALIEN WATCH: AWAKENING
+# ALIEN WATCH: AWAKENING — BEN 10 CLASSIC EDITION
 
-เกมแอ็กชันผจญภัย 3D มุมมองบุคคลที่สาม (Third-Person Open World Transformation Action Adventure) บนเว็บที่เล่นได้จริง สร้างด้วย React, TypeScript, Vite, Three.js, React Three Fiber, Drei, Rapier Physics, Zustand และ Web Audio API
+เกมแอ็กชันผจญภัย 3D มุมมองบุคคลที่สาม (Third-Person Open World Transformation Action Adventure) ที่ยึดระบบแปลงร่าง **Ben 10 Classic (Original Series — Ben Tennyson วัยเด็ก)** พร้อมระบบ **Dynamic GLB/GLTF Model Loader**, **Animation Controller**, **PlayerFormManager** และ **Developer Asset Manager** สำหรับนำเข้าโมเดล 3D ที่คุณจัดหาเอง
 
 ---
 
-## ฟีเจอร์หลักของเกม
+## รายชื่อเอเลี่ยนทั้ง 10 ตัว (Ben 10 Classic)
 
-- **โลกเปิด 3D แห่ง NOVA FRONTIER (5 เขตเชื่อมต่อกัน)**:
-  1. **NOVA CITY** — เมืองอนาคต, ยานลอยฟ้า, อนุสาวรีย์ Alien Watch และ NPC
-  2. **CRYSTAL FOREST** — ป่าคริสตัลเรืองแสงและพืชต่างดาว
-  3. **VOLCANIC WASTELAND** — แอ่งภูเขาไฟ, เสาหินบะซอลต์ และบอส **MAGMA OVERLORD**
-  4. **FROZEN PEAK** — ยอดเขาน้ำแข็งและบอส **FROST LEVIATHAN**
-  5. **ALIEN RUINS** — ซากอารยธรรมต่างดาว, วงแหวนมิติ และบอสสูงสุด **VOID SOVEREIGN**
+| ลำดับ | ชื่อเอเลี่ยน | เผ่าพันธุ์ | โฟลเดอร์โมเดล 3D | ความสามารถหลักตามต้นฉบับ |
+| :--- | :--- | :--- | :--- | :--- |
+| 01 | **Heatblast** | Pyronite | `public/assets/aliens/heatblast/model.glb` | Fireball, Fire Blast, Fire Propulsion (บินด้วยไฟ), Supernova Flame Manipulation |
+| 02 | **Wildmutt** | Vulpimancer | `public/assets/aliens/wildmutt/model.glb` | Feral Claw Strike, Enhanced Agility Pounce, Sensory Tracking (ตรวจจับศัตรู), Apex Primal Roar |
+| 03 | **Diamondhead** | Petrosapien | `public/assets/aliens/diamondhead/model.glb` | Crystal Projectile, Crystal Shield, Crystal Spike, Diamond Prism Cataclysm |
+| 04 | **XLR8** | Kineceleran | `public/assets/aliens/xlr8/model.glb` | Rapid Attack, Speed Dash, Hyper-Speed Slow-Motion (ชะลอเวลาศัตรู), Mach Cyclone Vortex |
+| 05 | **Grey Matter** | Galvan | `public/assets/aliens/greymatter/model.glb` | ขนาดตัวจิ๋ว (ลอดช่องแคบได้), Micro Circuit Disruption, Hack Technology, Galvan Master Override |
+| 06 | **Four Arms** | Tetramand | `public/assets/aliens/fourarms/model.glb` | Heavy Punch Combo, Ground Slam, Powerful Jump (กระโดดสูงมาก), Tetramand Sonic Clap |
+| 07 | **Stinkfly** | Lepidopterran | `public/assets/aliens/stinkfly/model.glb` | Acid Slime (เมือกกรด), Aerial Flight Surge (บินสำรวจ), Aerial Tail Dive, Acidic Slime Rain |
+| 08 | **Ripjaws** | Piscciss Volann | `public/assets/aliens/ripjaws/model.glb` | Powerful Bite, Aquatic Speed Lunge, Aquatic Adaptation (ว่ายน้ำเร็วและฟื้นฟู HP ในบึงน้ำ) |
+| 09 | **Upgrade** | Galvanic Mechamorph | `public/assets/aliens/upgrade/model.glb` | Energy Projectile (ลำแสงตา), Technological Assimilation, Liquid Metal Morph, Mechamorph Overdrive |
+| 10 | **Ghostfreak** | Ectonurite | `public/assets/aliens/ghostfreak/model.glb` | Shadow Claw Strike, Invisibility & Intangibility (ล่องหน+ทะลุการโจมตี), Spectral Possession, Flight |
 
-- **ระบบ ALIEN WATCH & 10 ร่างต่างดาวต้นฉบับ (โมเดล 3D เฉพาะตัวทุกตัว)**:
-  1. **IGNITOR** (FIRE) — Fire Punch, Flame Burst, Inferno Wave, Ultimate: *METEOR EXPLOSION*
-  2. **AQUABITE** (WATER) — Water Projectile, Water Dash, Hydro Shield, Ultimate: *TSUNAMI CRASH*
-  3. **TITAN ROCK** (EARTH) — Heavy Punch, Ground Slam, Rock Shield, Ultimate: *EARTHQUAKE*
-  4. **FLASHER** (SPEED) — Rapid Strike, Speed Dash, Afterimage, Ultimate: *SONIC BREAK*
-  5. **PSYCHON** (PSYCHIC) — Psychic Blast, Telekinesis, Gravity Field, Ultimate: *MIND COLLAPSE*
-  6. **SKY FANG** (AIR) — Wind Blade, Flight Surge (บินได้), Aerial Dive, Ultimate: *STORM DEVASTATION*
-  7. **VOLTEX** (ELECTRIC) — Electric Bolt, Thunder Dash, EMP Shockwave, Ultimate: *LIGHTNING APOCALYPSE*
-  8. **NIGHTMARE** (SHADOW) — Shadow Strike, Shadow Cloak (พรางตัว), Dark Teleport, Ultimate: *VOID EXECUTION*
-  9. **THORN** (NATURE) — Vine Whip, Root Trap, Nature Regeneration, Ultimate: *FOREST WRATH*
-  10. **COSMOR** (COSMIC) — Cosmic Beam, Energy Shield, Gravity Crush, Ultimate: *COSMIC ANNIHILATION*
+---
 
-- **ระบบการแปลงร่าง 3D เต็มรูปแบบ**: แสงนาฬิกา, วงแหวนโฮโลแกรม, ลำแสงพลังงาน, Particle Explosion และ Camera Shake
-- **ระบบต่อสู้และ AI ศัตรู 6 ประเภท + บอส 3 ตน** พร้อม Phase Change, Lock-On, Combo, Knockback, Stun และ Floating Damage
-- **เนื้อเรื่อง 5 Chapters + ภารกิจเสริม/สำรวจ/เก็บ Energy Core + ระบบ Mastery & อัปเกรดนาฬิกา**
-- **ระบบเสียงสังเคราะห์ Web Audio API ต้นฉบับ** (BGM, Footsteps, Jump, Attack, Skills, Watch Dial, Transform, Boss Roar)
-- **ระบบ Save / Auto-Save ผ่าน LocalStorage** และปรับคุณภาพกราฟิก **LOW / MEDIUM / HIGH**
-- **รองรับทั้ง Desktop และ Mobile** (Virtual Joystick, Touch Camera Drag และปุ่ม Action)
+## คู่มือการนำโมเดล 3D (GLB / GLTF) เข้าไปใส่ในเกม
+
+### ขั้นตอนที่ 1: เตรียมไฟล์โมเดล 3D
+- รองรับไฟล์ **`.glb`** (แนะนำมากที่สุด เพราะรวม Mesh, Skeleton, Animation และ Textures ไว้ในไฟล์เดียว) และ **`.gltf`**
+- ควรใช้โมเดลที่มี **Skeleton / SkinnedMesh** และ **Animation Clips** ฝังมาในไฟล์ เช่น `Idle`, `Walk`, `Run`, `Jump`, `Attack`, `Skill`, `Fly`, `Swim`, `Transform`
+
+### ขั้นตอนที่ 2: วางไฟล์ลงในโฟลเดอร์ที่กำหนด
+นำไฟล์โมเดลของแต่ละตัวไปวางตามโครงสร้างนี้ (ตั้งชื่อไฟล์ว่า `model.glb` หรือ `model.gltf`):
+
+```text
+public/
+  assets/
+    aliens/
+      heatblast/model.glb
+      wildmutt/model.glb
+      diamondhead/model.glb
+      xlr8/model.glb
+      greymatter/model.glb
+      fourarms/model.glb
+      stinkfly/model.glb
+      ripjaws/model.glb
+      upgrade/model.glb
+      ghostfreak/model.glb
+    animations/
+    sounds/
+    textures/
+    effects/
+```
+
+> **หมายเหตุสำคัญ:** หากยังไม่ได้วางไฟล์โมเดลของเอเลี่ยนตัวใด เกมจะแสดงสถานะ **`MISSING`** พร้อมแจ้งชื่อไฟล์ที่ขาดอย่างชัดเจน และแสดง Hologram Marker ขณะเล่น เพื่อให้ระบบฟิสิกส์ การต่อสู้ และสกิลยังทดสอบได้ตามปกติโดยไม่นำโมเดลตัวอื่นมาแทน
+
+### ขั้นตอนที่ 3: ตรวจสอบโมเดลใน Developer Asset Manager (ไม่ต้องเริ่มเกมใหม่!)
+1. เปิดเกมแล้วกดปุ่ม **Developer Asset Manager** จากหน้า Main Menu, หน้า Pause Menu หรือกดปุ่ม **`M`** ระหว่างเล่นเกม
+2. กดปุ่ม **Validate All Assets** (หรือเลือกเอเลี่ยนทีละตัวแล้วกด **Reload Model**)
+3. ตรวจสอบสถานะของแต่ละตัว:
+   - **`LOADED`** (สีเขียว) — โหลดไฟล์โมเดลสำเร็จ พร้อมแสดงจำนวน Mesh, SkinnedMesh, Materials, Textures และรายชื่อ **Animation Clips** ที่ตรวจพบ
+   - **`MISSING`** (สีส้ม) — ยังไม่พบไฟล์ที่ `public/assets/aliens/<id>/model.glb`
+   - **`ERROR`** (สีแดง) — ไฟล์เสียหายหรือไม่ใช่รูปแบบ GLB/GLTF ที่ถูกต้อง
+4. ปรับแต่งขนาดและตำแหน่งของแต่ละโมเดลได้ทันที:
+   - ใช้สไลเดอร์ **Scale**, **Offset X / Y / Z**, **Rotation Y** ดูพรีวิว 3D แบบเรียลไทม์ (ระบบบันทึกค่าลง LocalStorage อัตโนมัติ)
+   - หากชื่อ Animation Clip ในโมเดลไม่ตรงกับชื่อมาตรฐาน สามารถเลือกจับคู่เองได้ในส่วน **Animation Clip Mapping**
+5. หากต้องการฝังค่า Scale/Offset ถาวรลงโค้ดสำหรับการ Deploy จริง ให้แก้ไขที่ไฟล์กลางไฟล์เดียวคือ `src/game/aliens/alienData.ts`
 
 ---
 
 ## การควบคุม (Controls)
 
 ### Desktop (Keyboard + Mouse)
-- `W A S D` / ปุ่มลูกศร — เคลื่อนที่ตามทิศทางกล้อง
-- `SHIFT` — วิ่งเร็ว (Sprint)
-- `SPACE` — กระโดด / Double Jump / กดค้างเพื่อบิน (สำหรับร่างที่บินได้)
-- `ลากเมาส์ซ้าย` — หมุนกล้อง 360°
-- `Scroll เมาส์` — ซูมเข้า-ออก
-- `Q` — เปิด/ปิดหน้าปัด **Alien Watch** (เลือก 1 ใน 10 ร่าง)
-- `F` หรือ `คลิกขวา` — โจมตีปกติ / คอมโบ
-- `1` / `2` — ใช้สกิลพิเศษ
-- `R` — ใช้ท่าไม้ตาย (**Ultimate**)
-- `C` หรือ `CTRL` — กลิ้งหลบ (Dodge)
-- `TAB` — ล็อคเป้าศัตรู (Lock-on)
-- `E` — พูดคุยกับ NPC
-- `H` — คืนร่างมนุษย์
-- `ESC` — เปิดเมนูหยุดเกม (Missions / Upgrades / Inventory / Settings / Save)
+- `W A S D` — เคลื่อนที่ตามทิศทางกล้อง
+- `SHIFT` — วิ่งเร็ว
+- `SPACE` — กระโดด / Double Jump / กดค้างเพื่อบิน (Heatblast, Stinkfly, Ghostfreak)
+- `ลากเมาส์ซ้าย` / `Scroll` — หมุนกล้อง 360° และซูม
+- `Q` — เปิด/ปิดหน้าปัด **Classic Omnitrix**
+- `F` / `คลิกขวา` — Basic Attack / Combo
+- `1` — Secondary Ability
+- `2` — Special Ability
+- `R` — Ultimate Ability
+- `C` — Dodge Roll
+- `TAB` — Lock-on ศัตรู
+- `E` — พูดคุย NPC
+- `H` — คืนร่าง Ben Tennyson
+- `M` — เปิด/ปิด **Developer Asset Manager**
+- `ESC` — Pause Menu
 
 ### Mobile / Tablet
-- **Virtual Joystick ด้านซ้าย** — เคลื่อนที่
-- **ลากหน้าจอด้านขวา** — หมุนกล้อง
-- **ปุ่ม Action ด้านขวา** — Alien Watch, กระโดด, โจมตี, สกิล 1, สกิล 2 และ Ultimate
+- Virtual Joystick ซ้าย + ลากหน้าจอขวาหมุนกล้อง + ปุ่ม Omnitrix, กระโดด, โจมตี และสกิลครบชุด
 
 ---
 
-## วิธีติดตั้งและรันโปรเจกต์
+## วิธีติดตั้ง รัน และ Deploy
 
 ```bash
-# 1. ติดตั้ง Dependencies
+# ติดตั้ง Dependencies
 npm install
 
-# 2. รันเซิร์ฟเวอร์พัฒนา (Development)
+# รัน Development Server
 npm run dev
 
-# 3. ตรวจสอบ TypeScript และ Build สำหรับ Production
+# ตรวจสอบ TypeScript และ Build Production
 npm run build
 
-# 4. พรีวิว Production Build
+# ทดสอบ Production Build
 npm run preview
 ```
 
----
-
-## วิธี Deploy ขึ้น Vercel
-
-1. Push โปรเจกต์ขึ้น GitHub Repository
-2. เข้าสู่ [vercel.com](https://vercel.com) → **Add New Project** → เลือก Repository `alien-watch`
-3. ตั้งค่า Framework Preset เป็น **Vite** (Build Command: `npm run build`, Output Directory: `dist`)
-4. กด **Deploy** ได้ทันที (รองรับ SPA Routing ผ่าน `vercel.json` เรียบร้อยแล้ว)
+### Deploy ขึ้น Vercel
+1. Push โค้ด (รวมไฟล์ `.glb` ใน `public/assets/aliens/...`) ขึ้น GitHub
+2. Import Repository ที่ [vercel.com](https://vercel.com) (Framework: **Vite**, Build Command: `npm run build`, Output Directory: `dist`)
+3. กด **Deploy** ได้ทันที

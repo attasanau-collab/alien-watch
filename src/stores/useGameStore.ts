@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { ALIEN_IDS, FORMS } from '../game/aliens/alienData';
+import { alienModelLoader } from '../game/assets/AlienModelLoader';
 import { audioManager } from '../game/audio/AudioManager';
 import { SAVE_STORAGE_KEY, ZONES } from '../game/core/constants';
 import { runtime, spawnParticles, spawnShockwave, triggerCameraShake } from '../game/core/runtime';
@@ -21,7 +22,7 @@ import {
 import { BOSS_META, createInitialEnemies } from '../game/enemies/enemyData';
 import { createInitialMissions } from '../game/missions/missionData';
 
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 
 function createInitialMastery(): Record<AlienId, AlienMastery> {
   const m = {} as Record<AlienId, AlienMastery>;
@@ -35,7 +36,7 @@ function createInitialInventory(): InventoryItem[] {
   return [
     {
       id: 'med_cell',
-      name: 'Nano Med-Cell',
+      name: 'Plumber Med-Kit',
       description: 'ฟื้นฟู HP 60% ทันที',
       quantity: 3,
       type: 'consumable',
@@ -43,16 +44,16 @@ function createInitialInventory(): InventoryItem[] {
     },
     {
       id: 'energy_battery',
-      name: 'Watch Energy Cell',
-      description: 'เติมพลังงาน Alien Watch เต็ม 100%',
+      name: 'Omnitrix Power Cell',
+      description: 'เติมพลังงาน Omnitrix เต็ม 100%',
       quantity: 2,
       type: 'consumable',
-      color: '#00ff88',
+      color: '#39ff14',
     },
     {
       id: 'alien_relic',
-      name: 'Origin Shard',
-      description: 'เศษพลังงานลึกลับจากซากอารยธรรมต่างดาว',
+      name: 'Galvan Data Core',
+      description: 'ข้อมูลต้นกำเนิดของ Omnitrix จาก Galvan Prime',
       quantity: 1,
       type: 'artifact',
       color: '#a855f7',
@@ -103,18 +104,19 @@ export interface ActiveDialogue {
 }
 
 export interface NearbyInteractable {
-  type: 'npc' | 'core';
+  type: 'npc' | 'core' | 'terminal';
   id: string;
   label: string;
 }
 
 interface GameStoreState {
   phase: GamePhase;
+  previousPhaseBeforeAssetMgr: GamePhase;
   hasSave: boolean;
   currentZone: ZoneId;
   zoneBanner: { name: string; thaiName: string; subtitle: string; color: string; until: number } | null;
 
-  // Player & Watch
+  // Player & Classic Omnitrix
   currentForm: FormId;
   unlockedAliens: AlienId[];
   watchLevel: number;
@@ -145,6 +147,7 @@ interface GameStoreState {
   defeatedBossIds: BossId[];
   visitedZones: ZoneId[];
   collectedCoreIds: string[];
+  hackedTerminalIds: string[];
   missions: MissionDef[];
   activeDialogue: ActiveDialogue | null;
   nearbyInteract: NearbyInteractable | null;
@@ -163,6 +166,8 @@ interface GameStoreState {
   startNewGame: () => void;
   continueGame: () => void;
   setPhase: (phase: GamePhase) => void;
+  openAssetManager: () => void;
+  closeAssetManager: () => void;
   openWatchWheel: () => void;
   closeWatchWheel: () => void;
   selectWatchIndex: (idx: number) => void;
@@ -187,6 +192,7 @@ interface GameStoreState {
   // World & missions
   enterZone: (zone: ZoneId) => void;
   collectCore: (coreId: string) => void;
+  hackTerminal: (terminalId: string) => void;
   talkToNPC: (npcId: string, npcName: string, npcRole: string, lines: string[]) => void;
   advanceDialogue: () => void;
   setNearbyInteract: (item: NearbyInteractable | null) => void;
@@ -218,6 +224,7 @@ let nextDmgId = 1;
 
 export const useGameStore = create<GameStoreState>((set, get) => ({
   phase: 'menu',
+  previousPhaseBeforeAssetMgr: 'menu',
   hasSave: Boolean(readSaveFromStorage()),
   currentZone: 'nova_city',
   zoneBanner: null,
@@ -249,6 +256,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   defeatedBossIds: [],
   visitedZones: ['nova_city'],
   collectedCoreIds: [],
+  hackedTerminalIds: [],
   missions: createInitialMissions(),
   activeDialogue: null,
   nearbyInteract: null,
@@ -265,12 +273,17 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const settings = get().settings;
     audioManager.setSettings(settings.masterVolume, settings.musicVolume, settings.sfxVolume, settings.muted);
     audioManager.startAmbientMusic();
+    alienModelLoader.validateAllAssets(false).catch(() => {});
+
     runtime.pendingTeleport = [0, 1.5, 14];
     runtime.playerPos.set(0, 1.5, 14);
     runtime.cameraYaw = Math.PI;
     runtime.projectiles = [];
     runtime.waves = [];
     runtime.lockedEnemyId = null;
+    runtime.slowMoUntil = 0;
+    runtime.trackingUntil = 0;
+    runtime.playerIntangibleUntil = 0;
 
     set({
       phase: 'playing',
@@ -305,13 +318,18 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       defeatedBossIds: [],
       visitedZones: ['nova_city'],
       collectedCoreIds: [],
+      hackedTerminalIds: [],
       missions: createInitialMissions(),
       activeDialogue: null,
       floatingDamages: [],
       toasts: [],
       comboCount: 0,
     });
-    get().pushToast('CHAPTER 1: THE DISCOVERY', 'คุยกับ Dr. Vance หรือกด [Q] เพื่อเปิด Alien Watch', '#00ff88');
+    get().pushToast(
+      'IT’S HERO TIME!',
+      'กด [Q] เพื่อเปิด Classic Omnitrix หรือ [M] เปิด Asset Manager',
+      '#39ff14'
+    );
     get().saveGame(true);
   },
 
@@ -329,6 +347,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       mergedSettings.muted
     );
     audioManager.startAmbientMusic();
+    alienModelLoader.validateAllAssets(false).catch(() => {});
 
     const baseMissions = createInitialMissions();
     const restoredMissions = baseMissions.map((m) => {
@@ -363,7 +382,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     set({
       phase: 'playing',
       currentForm: form,
-      unlockedAliens: Array.isArray(data.unlockedAliens) && data.unlockedAliens.length > 0 ? data.unlockedAliens : [...ALIEN_IDS],
+      unlockedAliens: [...ALIEN_IDS],
       watchLevel: data.watchLevel || 1,
       playerLevel: data.playerLevel || 1,
       experience: data.experience || 0,
@@ -376,25 +395,40 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       alienCores: data.alienCores ?? 3,
       mastery: { ...createInitialMastery(), ...(data.mastery || {}) },
       missions: restoredMissions,
-      visitedZones: Array.isArray(data.visitedZones) && data.visitedZones.length ? data.visitedZones : ['nova_city'],
+      visitedZones:
+        Array.isArray(data.visitedZones) && data.visitedZones.length ? data.visitedZones : ['nova_city'],
       collectedCoreIds: Array.isArray(data.collectedCoreIds) ? data.collectedCoreIds : [],
       defeatedBossIds: Array.isArray(data.defeatedBossIds) ? data.defeatedBossIds : [],
       enemies: restoredEnemies,
-      inventory: Array.isArray(data.inventory) && data.inventory.length ? data.inventory : createInitialInventory(),
+      inventory:
+        Array.isArray(data.inventory) && data.inventory.length ? data.inventory : createInitialInventory(),
       settings: mergedSettings,
       activeDialogue: null,
     });
-    get().pushToast('โหลดเกมสำเร็จ', 'ยินดีต้อนรับกลับสู่ Nova Frontier', '#00f5d4');
+    get().pushToast('โหลดเกมสำเร็จ', 'ยินดีต้อนรับกลับสู่ Ben 10 Classic Omnitrix!', '#39ff14');
   },
 
   setPhase: (phase) => set({ phase }),
+
+  openAssetManager: () => {
+    const cur = get().phase;
+    if (cur === 'asset_manager') return;
+    if (document.pointerLockElement) document.exitPointerLock();
+    set({ previousPhaseBeforeAssetMgr: cur, phase: 'asset_manager' });
+    alienModelLoader.validateAllAssets(false).catch(() => {});
+  },
+
+  closeAssetManager: () => {
+    const prev = get().previousPhaseBeforeAssetMgr;
+    set({ phase: prev === 'asset_manager' ? 'menu' : prev });
+  },
 
   openWatchWheel: () => {
     const state = get();
     if (state.phase !== 'playing') return;
     if (Date.now() < state.watchCooldownUntil) {
       const rem = ((state.watchCooldownUntil - Date.now()) / 1000).toFixed(1);
-      state.pushToast('Alien Watch กำลังคูลดาวน์', `รออีก ${rem} วินาที`, '#f59e0b');
+      state.pushToast('Omnitrix กำลังชาร์จ', `รออีก ${rem} วินาที`, '#f59e0b');
       return;
     }
     audioManager.playWatchOpen();
@@ -431,7 +465,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       return;
     }
     if (targetForm !== 'human' && state.watchEnergy < 12) {
-      state.pushToast('พลังงาน Alien Watch ไม่เพียงพอ', 'รอพลังงานฟื้นฟูหรือใช้ Energy Cell', '#ef4444');
+      state.pushToast('พลังงาน Omnitrix ไม่พอ', 'รอพลังงานฟื้นฟูหรือใช้ Power Cell', '#ef4444');
       set({ phase: 'playing' });
       return;
     }
@@ -445,10 +479,24 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const newHp = Math.min(newMaxHp, Math.max(Math.round(newMaxHp * hpRatio), Math.round(newMaxHp * 0.55)));
     const maxTime = 90 + (state.watchLevel - 1) * 20;
 
-    // Trigger 3D Transformation FX
+    // Trigger dynamic model load (cached if already loaded; never resets player position!)
+    if (targetForm !== 'human') {
+      alienModelLoader.loadAlienModel(targetForm).then(() => {
+        const diag = alienModelLoader.getDiagnostics(targetForm);
+        if (diag.status === 'MISSING') {
+          get().pushToast(
+            `MISSING ASSET: ${def.name}`,
+            `วางไฟล์ที่ public${def.modelConfig.modelPath} แล้วกด [M] เพื่อตรวจสอบ`,
+            '#f59e0b'
+          );
+        }
+      });
+    }
+
+    // Trigger Iconic Classic Omnitrix Green Flash Transformation FX (preserves world position & camera!)
     runtime.transformActive = true;
     runtime.transformProgress = 0;
-    runtime.transformColor = def.glowColor;
+    runtime.transformColor = '#39ff14';
     runtime.transformTargetName = def.name;
     runtime.playerAction = 'transform';
     runtime.playerActionUntil = performance.now() + 950;
@@ -457,15 +505,15 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     triggerCameraShake(0.65);
     spawnParticles(
       [runtime.playerPos.x, runtime.playerPos.y + 1.1, runtime.playerPos.z],
-      def.glowColor,
-      46,
+      '#39ff14',
+      48,
       10,
       0.26
     );
     spawnShockwave(
       [runtime.playerPos.x, runtime.playerPos.y + 0.3, runtime.playerPos.z],
       9.5,
-      def.glowColor,
+      '#39ff14',
       0.7,
       0.6
     );
@@ -484,10 +532,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       watchEnergy: targetForm === 'human' ? state.watchEnergy : Math.max(0, state.watchEnergy - 12),
       formTimeLeft: targetForm === 'human' ? 0 : maxTime,
       maxFormTime: maxTime,
-      watchCooldownUntil: now + 2200,
+      watchCooldownUntil: now + 2000,
       transformBanner: {
-        name: def.name,
-        title: def.title,
+        name: def.name.toUpperCase(),
+        title: `${def.species} • ${def.title}`,
         element: def.element,
         color: def.glowColor,
         until: now + 2600,
@@ -509,7 +557,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const hpRatio = state.hp / Math.max(1, state.maxHp);
     spawnParticles(
       [runtime.playerPos.x, runtime.playerPos.y + 1, runtime.playerPos.z],
-      '#00ff88',
+      '#ef4444',
       28,
       7,
       0.2
@@ -522,7 +570,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       watchCooldownUntil: Date.now() + 2000,
     });
     if (notify) {
-      state.pushToast('Alien Watch คืนร่างมนุษย์', 'พลังงานกำลังชาร์จใหม่...', '#00ff88');
+      state.pushToast('OMNITRIX TIMEOUT!', 'คืนร่างเป็น Ben Tennyson — Omnitrix กำลังชาร์จใหม่...', '#ef4444');
     }
   },
 
@@ -531,7 +579,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (state.phase !== 'playing') return;
     const now = Date.now();
 
-    // Update Transformation FX progress
     if (runtime.transformActive) {
       runtime.transformProgress += dt * 1.15;
       if (runtime.transformProgress >= 1) {
@@ -543,12 +590,19 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     let nextEnergy = state.watchEnergy;
     let nextTimeLeft = state.formTimeLeft;
     let nextHp = state.hp;
-    const energyRegen = (state.currentForm === 'human' ? 11 : 4.5) + (state.watchLevel - 1) * 1.6;
+    const energyRegen = (state.currentForm === 'human' ? 11.5 : 4.8) + (state.watchLevel - 1) * 1.6;
     nextEnergy = Math.min(state.maxWatchEnergy, nextEnergy + energyRegen * dt);
 
-    // Passive slight HP regeneration when out of combat / human
+    // Ripjaws Aquatic Adaptation passive regen in water!
+    const regenRate =
+      state.currentForm === 'ripjaws' && runtime.playerInWater
+        ? 9.5
+        : state.currentForm === 'diamondhead'
+        ? 1.5
+        : 0.8;
+
     if (state.hp > 0 && state.hp < state.maxHp) {
-      nextHp = Math.min(state.maxHp, state.hp + (state.currentForm === 'thorn' ? 3.5 : 0.8) * dt);
+      nextHp = Math.min(state.maxHp, state.hp + regenRate * dt);
     }
 
     if (state.currentForm !== 'human') {
@@ -559,7 +613,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       }
     }
 
-    // Enemy respawns (non-bosses respawn after 24s)
     let enemiesChanged = false;
     const updatedEnemies = state.enemies.map((e) => {
       if (!e.alive && !e.isBoss && e.respawnAt > 0 && now >= e.respawnAt) {
@@ -569,14 +622,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       return e;
     });
 
-    // Clean expired banners, toasts, floating damages
     const zoneBanner = state.zoneBanner && now < state.zoneBanner.until ? state.zoneBanner : null;
     const transformBanner =
       state.transformBanner && now < state.transformBanner.until ? state.transformBanner : null;
     const bossIntroBanner =
       state.bossIntroBanner && now < state.bossIntroBanner.until ? state.bossIntroBanner : null;
 
-    const toasts = state.toasts.filter((t) => now - t.createdAt < 4200);
+    const toasts = state.toasts.filter((t) => now - t.createdAt < 4500);
     const floatingDamages = state.floatingDamages.filter((f) => now - f.createdAt < 950);
 
     const needsUpdate =
@@ -609,11 +661,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const state = get();
     if (state.phase !== 'playing') return;
     const nowPerf = performance.now();
-    if (nowPerf < runtime.playerInvulnUntil) return;
+    // Ghostfreak Intangibility completely phases through all damage!
+    if (nowPerf < runtime.playerInvulnUntil || nowPerf < runtime.playerIntangibleUntil) return;
 
     const formDef = FORMS[state.currentForm];
-    const shieldMult = nowPerf < runtime.playerShieldUntil ? 0.35 : 1;
-    const defenseReduction = Math.min(0.55, formDef.stats.defense / 100);
+    const shieldMult = nowPerf < runtime.playerShieldUntil ? 0.3 : 1;
+    const defenseReduction = Math.min(0.58, formDef.stats.defense / 100);
     const finalDmg = Math.max(2, Math.round(rawAmount * (1 - defenseReduction) * shieldMult));
 
     runtime.playerHitFlashUntil = nowPerf + 220;
@@ -653,7 +706,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   consumeEnergy: (amount) => {
     const state = get();
     if (state.watchEnergy < amount) {
-      state.pushToast('พลังงานไม่พอ', 'รอ Alien Watch ฟื้นฟูพลังงาน', '#f59e0b');
+      state.pushToast('พลังงาน Omnitrix ไม่พอ', 'รอพลังงานฟื้นฟู', '#f59e0b');
       return false;
     }
     set({ watchEnergy: Math.max(0, state.watchEnergy - amount) });
@@ -683,11 +736,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!target.alive) return;
 
     const form = state.currentForm;
-    const masteryMult =
-      form !== 'human' ? 1 + (state.mastery[form]?.skillRank - 1) * 0.16 : 1;
+    const masteryMult = form !== 'human' ? 1 + (state.mastery[form]?.skillRank - 1) * 0.16 : 1;
     const levelMult = 1 + (state.playerLevel - 1) * 0.08;
+    const trackingBonus = performance.now() < runtime.trackingUntil ? 1.25 : 1;
     const critMult = isCrit ? 1.45 : 1;
-    const dmg = Math.max(4, Math.round(rawAmount * masteryMult * levelMult * critMult));
+    const dmg = Math.max(4, Math.round(rawAmount * masteryMult * levelMult * trackingBonus * critMult));
 
     const nextHp = Math.max(0, target.hp - dmg);
     const killed = nextHp <= 0;
@@ -699,7 +752,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       spawnParticles(pos, FORMS[form].glowColor, killed ? 32 : 12, killed ? 8 : 5, 0.22);
     }
 
-    // Boss phase shift at 50% HP
     let nextPhase = target.phase ?? 1;
     if (target.isBoss && !killed && nextPhase === 1 && nextHp <= target.maxHp * 0.5) {
       nextPhase = 2;
@@ -750,7 +802,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         audioManager.playMissionComplete();
         state.pushToast(
           `BOSS DEFEATED: ${meta.name}!`,
-          `ได้รับ +${meta.xpReward} XP และ +${meta.coreReward} Alien Cores`,
+          `ได้รับ +${meta.xpReward} XP และ +${meta.coreReward} Omni Cores`,
           '#facc15'
         );
         state.progressMission('boss', target.bossId, 1);
@@ -824,9 +876,26 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       watchEnergy: state.maxWatchEnergy,
     });
     state.addExperience(55);
-    state.pushToast('เก็บ ALIEN ENERGY CORE!', '+1 Core | พลังงานนาฬิกาเต็ม 100%', '#00ff88');
+    state.pushToast('เก็บ OMNITRIX ENERGY CORE!', '+1 Core | พลังงาน Omnitrix เต็ม 100%', '#39ff14');
     state.progressMission('collect', coreId, 1);
     state.saveGame(true);
+  },
+
+  hackTerminal: (terminalId) => {
+    const state = get();
+    if (state.hackedTerminalIds.includes(terminalId)) return;
+    audioManager.playMissionComplete();
+    set({
+      hackedTerminalIds: [...state.hackedTerminalIds, terminalId],
+      alienCores: state.alienCores + 2,
+      watchEnergy: state.maxWatchEnergy,
+    });
+    state.addExperience(95, state.currentForm);
+    state.pushToast(
+      'TECH TERMINAL HACKED!',
+      'ได้รับ +2 Omni Cores และ +95 XP ด้วยพลังเทคโนโลยี!',
+      '#84cc16'
+    );
   },
 
   talkToNPC: (npcId, npcName, npcRole, lines) => {
@@ -885,7 +954,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     if (!changed) return;
 
-    // Unlock chained story missions
     const completedIds = new Set(nextMissions.filter((m) => m.status === 'completed').map((m) => m.id));
     const unlockedMissions = nextMissions.map((m) => {
       if (m.status === 'locked' && m.prerequisiteId && completedIds.has(m.prerequisiteId)) {
@@ -902,8 +970,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       get().addExperience(cm.xpReward);
       get().pushToast(
         `MISSION COMPLETED: ${cm.title}`,
-        `+${cm.xpReward} XP • +${cm.coreReward} Alien Cores`,
-        '#00ff88'
+        `+${cm.xpReward} XP • +${cm.coreReward} Omni Cores`,
+        '#39ff14'
       );
       get().saveGame(true);
     }
@@ -961,7 +1029,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const cur = state.mastery[alienId];
     const cost = cur.skillRank * 2;
     if (state.alienCores < cost) {
-      state.pushToast('Alien Core ไม่พอ', `ต้องใช้ ${cost} Cores`, '#ef4444');
+      state.pushToast('Omni Core ไม่พอ', `ต้องใช้ ${cost} Cores`, '#ef4444');
       return;
     }
     audioManager.playCollect();
@@ -984,7 +1052,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const state = get();
     const cost = state.watchLevel * 3;
     if (state.alienCores < cost) {
-      state.pushToast('Alien Core ไม่พอ', `ต้องใช้ ${cost} Cores`, '#ef4444');
+      state.pushToast('Omni Core ไม่พอ', `ต้องใช้ ${cost} Cores`, '#ef4444');
       return;
     }
     audioManager.playMissionComplete();
@@ -998,9 +1066,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       maxFormTime: 90 + (nextLvl - 1) * 20,
     });
     state.pushToast(
-      `ALIEN WATCH UPGRADED TO MK.${nextLvl}!`,
+      `CLASSIC OMNITRIX UPGRADED TO MK.${nextLvl}!`,
       'พลังงานสูงสุด ระยะเวลาแปลงร่าง และการชาร์จเพิ่มขึ้น',
-      '#00ff88'
+      '#39ff14'
     );
     state.saveGame(true);
   },
@@ -1014,11 +1082,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (item.id === 'med_cell') {
       state.healPlayer(Math.round(state.maxHp * 0.6));
       audioManager.playCollect();
-      state.pushToast('ใช้ Nano Med-Cell', 'ฟื้นฟู HP +60%', '#22c55e');
+      state.pushToast('ใช้ Plumber Med-Kit', 'ฟื้นฟู HP +60%', '#22c55e');
     } else if (item.id === 'energy_battery') {
-      set({ watchEnergy: state.maxWatchEnergy, formTimeLeft: state.currentForm !== 'human' ? state.maxFormTime : 0 });
+      set({
+        watchEnergy: state.maxWatchEnergy,
+        formTimeLeft: state.currentForm !== 'human' ? state.maxFormTime : 0,
+      });
       audioManager.playCollect();
-      state.pushToast('ใช้ Watch Energy Cell', 'พลังงาน Alien Watch เต็ม 100%', '#00ff88');
+      state.pushToast('ใช้ Omnitrix Power Cell', 'พลังงาน Omnitrix เต็ม 100%', '#39ff14');
     } else {
       return;
     }
@@ -1037,7 +1108,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }));
   },
 
-  pushToast: (title, subtitle, color = '#00ff88') => {
+  pushToast: (title, subtitle, color = '#39ff14') => {
     set((s) => ({
       toasts: [...s.toasts.slice(-3), { id: nextToastId++, title, subtitle, color, createdAt: Date.now() }],
     }));
@@ -1092,7 +1163,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(data));
       set({ hasSave: true });
       if (!silent) {
-        s.pushToast('บันทึกเกมเรียบร้อย', 'ข้อมูลถูกเซฟลง LocalStorage แล้ว', '#00f5d4');
+        s.pushToast('บันทึกเกมเรียบร้อย', 'ข้อมูลถูกเซฟลง LocalStorage แล้ว', '#39ff14');
       }
     } catch {
       if (!silent) {
@@ -1124,6 +1195,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       watchEnergy: s.maxWatchEnergy,
       activeBossId: null,
     });
-    s.pushToast('ฟื้นคืนชีพที่ Nova City', 'เตรียมพร้อมและกลับไปต่อสู้ใหม่!', '#00f5d4');
+    s.pushToast('ฟื้นคืนชีพที่ Nova City', 'เตรียมพร้อมแล้วกด [Q] ลุยใหม่!', '#39ff14');
   },
 }));

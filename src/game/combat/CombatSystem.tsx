@@ -10,10 +10,19 @@ import { audioManager } from '../audio/AudioManager';
 
 const MAX_PROJECTILE_MESHES = 36;
 
+export const TECH_TERMINALS: { id: string; position: [number, number, number]; label: string }[] = [
+  { id: 'term_city', position: [14, 0, -10], label: 'Nova Tech Console' },
+  { id: 'term_forest', position: [-60, 1.5, -35], label: 'Crystal Relay Terminal' },
+  { id: 'term_ruins', position: [72, 4.2, 68], label: 'Ancient Galvan Terminal' },
+];
+
 /**
- * Executes a player ability (Normal Attack, Skill 1, Skill 2, Ultimate) with real world impact:
- * melee arcs, projectiles, triple waves, piercing cosmic beams, AoE shockwaves,
- * dashes, telekinesis pulls, root traps, shields, stealth cloaks, and heals.
+ * Executes Ben 10 Classic Alien abilities (Basic, Secondary, Special, Ultimate)
+ * with authentic powers: Heatblast fireballs & propulsion, Wildmutt sensory tracking,
+ * Diamondhead shields & spikes, XLR8 slow-motion, Grey Matter tech hacking,
+ * Four Arms ground slam & super jump, Stinkfly acid slime & flight,
+ * Ripjaws bite & aquatic surge, Upgrade tech assimilation & optic beam,
+ * Ghostfreak intangibility & possession.
  */
 export function executePlayerAbility(
   ability: AbilityDef,
@@ -28,15 +37,15 @@ export function executePlayerAbility(
 
   const now = performance.now();
   runtime.playerAction = ability.key === 'F' ? 'attack' : 'skill';
-  runtime.playerActionUntil = now + (ability.isUltimate ? 650 : 320);
+  runtime.playerActionUntil = now + (ability.isUltimate ? 650 : 340);
 
   const form = store.currentForm;
   const formDef = FORMS[form];
   const baseDamage = Math.round(ability.damage * comboMultiplier);
-  const cloakBonus = now < runtime.playerCloakUntil ? 1.5 : 1;
-  const dmg = Math.round(baseDamage * cloakBonus);
+  const stealthBonus = now < runtime.playerCloakUntil || now < runtime.playerIntangibleUntil ? 1.45 : 1;
+  const waterBonus = form === 'ripjaws' && runtime.playerInWater ? 1.3 : 1;
+  const dmg = Math.round(baseDamage * stealthBonus * waterBonus);
 
-  // Compute aiming direction (auto-aim toward locked target or facing direction)
   const forward = new THREE.Vector3(Math.sin(runtime.playerYaw), 0, Math.cos(runtime.playerYaw)).normalize();
   if (runtime.lockedEnemyId) {
     const locked = runtime.enemies.get(runtime.lockedEnemyId);
@@ -50,7 +59,7 @@ export function executePlayerAbility(
     }
   }
 
-  const origin = runtime.playerPos.clone().add(new THREE.Vector3(0, 1.35, 0));
+  const origin = runtime.playerPos.clone().add(new THREE.Vector3(0, form === 'greymatter' ? 0.55 : 1.35, 0));
 
   if (ability.key === 'F') {
     audioManager.playAttack(runtime.playerCombo);
@@ -58,31 +67,39 @@ export function executePlayerAbility(
     audioManager.playSkill(Boolean(ability.isUltimate));
   }
 
-  const elemMap: Record<string, typeof runtime.projectiles[number]['effectType']> = {
+  const elemMap: Record<string, (typeof runtime.projectiles)[number]['effectType']> = {
     FIRE: 'fire',
-    WATER: 'water',
-    EARTH: 'earth',
+    CRYSTAL: 'crystal',
     SPEED: 'speed',
-    PSYCHIC: 'psychic',
-    AIR: 'air',
-    ELECTRIC: 'electric',
-    SHADOW: 'shadow',
-    NATURE: 'nature',
-    COSMIC: 'cosmic',
+    INTELLECT: 'tech',
+    FLIGHT: 'slime',
+    AQUATIC: 'aquatic',
+    TECH: 'tech',
+    GHOST: 'ghost',
   };
-  const effectType = elemMap[formDef.element] || 'cosmic';
+  const effectType = elemMap[formDef.element] || 'tech';
 
   switch (ability.type) {
-    case 'melee': {
-      const hitPos = origin.clone().addScaledVector(forward, 1.8);
-      spawnParticles([hitPos.x, hitPos.y, hitPos.z], ability.color, 14, 6, 0.2);
-      triggerCameraShake(form === 'titan_rock' ? 0.3 : 0.12);
-      applyAreaDamage(hitPos, ability.range, dmg, ability.color, form === 'titan_rock' ? 9 : 4.5, form === 'titan_rock' ? 0.5 : 0);
+    case 'melee':
+    case 'bite': {
+      const isHeavy = form === 'fourarms' || ability.type === 'bite';
+      const hitPos = origin.clone().addScaledVector(forward, isHeavy ? 2.1 : 1.7);
+      spawnParticles([hitPos.x, hitPos.y, hitPos.z], ability.color, isHeavy ? 20 : 14, 6.5, 0.22);
+      triggerCameraShake(form === 'fourarms' ? 0.34 : 0.14);
+      applyAreaDamage(
+        hitPos,
+        ability.range,
+        dmg,
+        ability.color,
+        form === 'fourarms' ? 10 : 5,
+        form === 'fourarms' ? 0.65 : ability.type === 'bite' ? 0.45 : 0
+      );
       break;
     }
 
-    case 'projectile': {
-      const isTriple = ability.id === 'ignitor_inferno_wave';
+    case 'projectile':
+    case 'slime': {
+      const isTriple = ability.id === 'heatblast_fire_blast';
       const angles = isTriple ? [-0.28, 0, 0.28] : [0];
       for (const a of angles) {
         const dir = forward.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
@@ -90,15 +107,15 @@ export function executePlayerAbility(
           id: runtime.nextProjectileId++,
           owner: 'player',
           position: origin.clone().addScaledVector(dir, 1.2),
-          velocity: dir.multiplyScalar(form === 'voltex' || form === 'sky_fang' ? 36 : 28),
+          velocity: dir.multiplyScalar(form === 'diamondhead' ? 35 : 28),
           color: ability.color,
-          radius: isTriple ? 0.65 : 0.55,
+          radius: isTriple ? 0.65 : ability.type === 'slime' ? 0.6 : 0.52,
           damage: dmg,
-          life: 1.4,
-          maxLife: 1.4,
-          effectType,
-          aoeRadius: form === 'ignitor' ? 3.2 : 0,
-          stunDuration: form === 'voltex' ? 0.45 : 0,
+          life: ability.duration || 1.35,
+          maxLife: ability.duration || 1.35,
+          effectType: ability.type === 'slime' ? 'slime' : effectType,
+          aoeRadius: form === 'heatblast' ? 3.5 : 0,
+          stunDuration: ability.type === 'slime' ? 1.2 : 0,
           hitIds: new Set(),
         });
       }
@@ -107,90 +124,170 @@ export function executePlayerAbility(
     }
 
     case 'beam': {
-      // Piercing high-speed Cosmic Beam burst
       runtime.projectiles.push({
         id: runtime.nextProjectileId++,
         owner: 'player',
         position: origin.clone().addScaledVector(forward, 1.4),
         velocity: forward.clone().multiplyScalar(48),
         color: ability.color,
-        radius: 0.9,
+        radius: 0.85,
         damage: dmg,
         life: 0.9,
         maxLife: 0.9,
-        effectType: 'cosmic',
+        effectType: 'tech',
         piercing: true,
         hitIds: new Set(),
       });
       triggerCameraShake(0.22);
-      spawnParticles([origin.x + forward.x, origin.y, origin.z + forward.z], '#e0f2fe', 18, 7, 0.2);
+      spawnParticles([origin.x + forward.x, origin.y, origin.z + forward.z], '#39ff14', 18, 7, 0.2);
       break;
     }
 
     case 'dash': {
-      const dashSpeed = ability.id === 'nightmare_teleport' ? 34 : 26;
-      onVelocityBoost?.(forward.x * dashSpeed, 2.8, forward.z * dashSpeed);
-      runtime.playerInvulnUntil = now + 450;
+      const speedMult = form === 'xlr8' ? 35 : form === 'ripjaws' && runtime.playerInWater ? 34 : 26;
+      onVelocityBoost?.(forward.x * speedMult, 2.8, forward.z * speedMult);
+      runtime.playerInvulnUntil = now + 480;
       spawnShockwave([runtime.playerPos.x, runtime.playerPos.y + 0.5, runtime.playerPos.z], 5.5, ability.color, 0.4, 0.6);
       spawnParticles([origin.x, origin.y, origin.z], ability.color, 22, 8, 0.22);
       triggerCameraShake(0.28);
-      applyAreaDamage(
-        runtime.playerPos.clone().addScaledVector(forward, 3.5),
-        6.5,
-        dmg,
-        ability.color,
-        8,
-        0.4
-      );
+      applyAreaDamage(runtime.playerPos.clone().addScaledVector(forward, 3.5), 6.8, dmg, ability.color, 8, 0.45);
       break;
     }
 
-    case 'flight': {
-      onVelocityBoost?.(forward.x * 10, 17, forward.z * 10);
-      spawnShockwave([runtime.playerPos.x, runtime.playerPos.y + 0.3, runtime.playerPos.z], ability.range, ability.color, 0.55, 0.6);
-      spawnParticles([origin.x, origin.y, origin.z], ability.color, 26, 9, 0.24);
-      applyAreaDamage(runtime.playerPos, ability.range, dmg, ability.color, 8, 0.35);
+    case 'flight':
+    case 'super_jump': {
+      const liftY = ability.type === 'super_jump' ? 21 : 17;
+      onVelocityBoost?.(forward.x * 11, liftY, forward.z * 11);
+      spawnShockwave([runtime.playerPos.x, runtime.playerPos.y + 0.3, runtime.playerPos.z], ability.range, ability.color, 0.55, 0.65);
+      spawnParticles([origin.x, origin.y, origin.z], ability.color, 28, 9, 0.24);
+      triggerCameraShake(0.32);
+      applyAreaDamage(runtime.playerPos, ability.range, dmg, ability.color, 9, 0.45);
       break;
     }
 
     case 'shield': {
-      runtime.playerShieldUntil = now + 6500;
-      if (form === 'aquabite') {
-        store.healPlayer(Math.round(store.maxHp * 0.16));
-      }
+      runtime.playerShieldUntil = now + ability.duration * 1000;
       spawnShockwave([runtime.playerPos.x, runtime.playerPos.y + 0.6, runtime.playerPos.z], ability.range, ability.color, 0.5, 1.0);
       spawnParticles([origin.x, origin.y, origin.z], ability.color, 24, 6, 0.2);
-      applyAreaDamage(runtime.playerPos, ability.range, dmg, ability.color, 7, 0.3);
-      store.pushToast(`${ability.name} ทำงาน!`, 'ลดความเสียหาย 65% เป็นเวลา 6.5 วินาที', ability.color);
+      applyAreaDamage(runtime.playerPos, ability.range, dmg, ability.color, 8, 0.4);
+      store.pushToast(`${ability.name} ทำงาน!`, `ลดความเสียหาย 70% เป็นเวลา ${ability.duration} วินาที`, ability.color);
       break;
     }
 
-    case 'cloak': {
-      runtime.playerCloakUntil = now + 6000;
+    case 'crystal_spike': {
+      const targetPos = runtime.playerPos.clone().addScaledVector(forward, 5.5);
+      spawnShockwave([targetPos.x, targetPos.y + 0.3, targetPos.z], ability.range * 0.7, ability.color, 0.65, 2.2);
+      spawnParticles([targetPos.x, targetPos.y + 1.2, targetPos.z], ability.color, 34, 10, 0.28);
+      triggerCameraShake(0.42);
+      applyAreaDamage(targetPos, ability.range * 0.75, dmg, ability.color, 6, 1.5);
+      break;
+    }
+
+    case 'track': {
+      // Wildmutt Sensory Tracking Pulse
+      runtime.trackingUntil = now + ability.duration * 1000;
+      spawnShockwave([runtime.playerPos.x, runtime.playerPos.y + 0.4, runtime.playerPos.z], ability.range * 0.7, ability.color, 0.85, 0.5);
+      applyAreaDamage(runtime.playerPos, 9, dmg, ability.color, 4, 0.4);
+      store.pushToast(
+        'WILDMUTT SENSORY TRACKING!',
+        `ตรวจจับศัตรูทั้งหมดและเพิ่มดาเมจ +25% เป็นเวลา ${ability.duration} วินาที`,
+        ability.color
+      );
+      break;
+    }
+
+    case 'slowmo': {
+      // XLR8 Hyper-Speed Slow-Motion!
+      runtime.slowMoUntil = now + ability.duration * 1000;
+      spawnShockwave([runtime.playerPos.x, runtime.playerPos.y + 0.4, runtime.playerPos.z], ability.range, ability.color, 0.8, 1.2);
+      spawnParticles([origin.x, origin.y, origin.z], ability.color, 42, 12, 0.26);
+      triggerCameraShake(ability.isUltimate ? 0.75 : 0.35);
+      applyAreaDamage(runtime.playerPos, ability.range * 0.8, dmg, ability.color, 10, 0.9);
+      store.pushToast(
+        ability.isUltimate ? 'XLR8 MACH CYCLONE!' : 'XLR8 SLOW-MOTION!',
+        `เวลาของศัตรูรอบตัวช้าลงเป็นเวลา ${ability.duration} วินาที`,
+        ability.color
+      );
+      break;
+    }
+
+    case 'hack':
+    case 'assimilate': {
+      // Grey Matter Hack Technology / Upgrade Technological Assimilation
+      if (ability.type === 'assimilate') {
+        runtime.playerShieldUntil = now + ability.duration * 1000;
+        runtime.assimilateUntil = now + ability.duration * 1000;
+      }
+      spawnShockwave([runtime.playerPos.x, runtime.playerPos.y + 0.4, runtime.playerPos.z], ability.range, ability.color, 0.75, 1.1);
+      spawnParticles([origin.x, origin.y, origin.z], ability.color, 34, 9, 0.24);
+      triggerCameraShake(0.35);
+      applyAreaDamage(runtime.playerPos, ability.range, dmg, ability.color, 5, 2.6);
+
+      // Automatically hack any nearby Alien Tech Terminals!
+      let hackedAny = false;
+      for (const term of TECH_TERMINALS) {
+        const d = Math.hypot(runtime.playerPos.x - term.position[0], runtime.playerPos.z - term.position[2]);
+        if (d <= ability.range + 4) {
+          store.hackTerminal(term.id);
+          hackedAny = true;
+        }
+      }
+      if (ability.isUltimate && form === 'greymatter') {
+        store.healPlayer(35);
+      }
+      if (!hackedAny) {
+        store.pushToast(
+          `${ability.name}!`,
+          ability.type === 'assimilate'
+            ? 'ผสานเทคโนโลยีสำเร็จ — เสริมเกราะและสตันศัตรูรอบตัว!'
+            : 'แฮ็กระบบศัตรูสำเร็จ — สตันศัตรูในรัศมี!',
+          ability.color
+        );
+      }
+      break;
+    }
+
+    case 'cloak':
+    case 'intangible': {
+      runtime.playerCloakUntil = now + ability.duration * 1000;
+      if (ability.type === 'intangible') {
+        runtime.playerIntangibleUntil = now + ability.duration * 1000;
+      }
       spawnShockwave([runtime.playerPos.x, runtime.playerPos.y + 0.5, runtime.playerPos.z], ability.range, ability.color, 0.45, 0.8);
       spawnParticles([origin.x, origin.y, origin.z], ability.color, 26, 7, 0.2);
       applyAreaDamage(runtime.playerPos, ability.range, dmg, ability.color, 5, 0.4);
-      store.pushToast(`${ability.name}!`, 'พรางตัว 6 วินาที + ดาเมจโจมตี +50%', ability.color);
+      store.pushToast(
+        ability.type === 'intangible' ? 'GHOSTFREAK INTANGIBILITY!' : `${ability.name}!`,
+        ability.type === 'intangible'
+          ? `ล่องหนและทะลุผ่านการโจมตีทั้งหมด ${ability.duration} วินาที!`
+          : `พรางตัว ${ability.duration} วินาที + ดาเมจ +45%`,
+        ability.color
+      );
+      break;
+    }
+
+    case 'possess': {
+      // Ghostfreak Possession: drains HP from nearby enemies and heals Ghostfreak
+      spawnShockwave([runtime.playerPos.x, runtime.playerPos.y + 0.5, runtime.playerPos.z], ability.range, ability.color, 0.7, 1.0);
+      spawnParticles([origin.x, origin.y, origin.z], ability.color, 34, 9, 0.24);
+      triggerCameraShake(0.38);
+      const hitCount = applyAreaDamage(runtime.playerPos, ability.range, dmg, ability.color, -6, 3.0);
+      if (hitCount > 0) {
+        store.healPlayer(Math.min(80, hitCount * 28));
+      }
+      store.pushToast('SPECTRAL POSSESSION!', 'เข้าสิงและดูดพลังชีวิตศัตรูพร้อมสตัน 3 วินาที!', ability.color);
       break;
     }
 
     case 'heal': {
-      const healAmt = Math.round(store.maxHp * 0.38);
+      const healAmt = Math.round(store.maxHp * 0.4);
       store.healPlayer(healAmt);
       spawnShockwave([runtime.playerPos.x, runtime.playerPos.y + 0.3, runtime.playerPos.z], 7.5, ability.color, 0.65, 0.8);
-      store.pushToast('Nature Regeneration!', `ฟื้นฟู HP +${healAmt}`, ability.color);
+      store.pushToast(`${ability.name}!`, `ฟื้นฟู HP +${healAmt}`, ability.color);
       break;
     }
 
-    case 'trap': {
-      // Telekinesis pull or Root Trap snare
-      spawnShockwave([runtime.playerPos.x, runtime.playerPos.y + 0.3, runtime.playerPos.z], ability.range, ability.color, 0.65, 0.7);
-      spawnParticles([origin.x, origin.y, origin.z], ability.color, 30, 9, 0.24);
-      triggerCameraShake(0.35);
-      applyAreaDamage(runtime.playerPos, ability.range, dmg, ability.color, form === 'psychon' ? -9 : 2, 2.2);
-      break;
-    }
-
+    case 'trap':
     case 'aoe': {
       const isUlt = Boolean(ability.isUltimate);
       spawnShockwave(
@@ -214,11 +311,8 @@ export function executePlayerAbility(
         dmg,
         ability.color,
         isUlt ? 14 : 8,
-        isUlt ? 1.6 : 0.75
+        isUlt ? 1.6 : 0.9
       );
-      if (form === 'thorn' && isUlt) {
-        store.healPlayer(Math.round(store.maxHp * 0.28));
-      }
       if (isUlt) {
         store.pushToast(`ULTIMATE: ${ability.name}!`, '', ability.color);
       }
@@ -236,16 +330,17 @@ function applyAreaDamage(
   color: string,
   knockbackForce: number,
   stunSeconds: number
-) {
+): number {
   const store = useGameStore.getState();
   const now = performance.now();
+  let hits = 0;
   runtime.enemies.forEach((er, id) => {
     if (er.state === 'dead') return;
     const dist = er.position.distanceTo(center);
     if (dist <= radius + (er.isBoss ? 2.2 : 1.0)) {
-      const isCrit = Math.random() < 0.22;
+      hits += 1;
+      const isCrit = Math.random() < (now < runtime.trackingUntil ? 0.45 : 0.22);
       store.damageEnemy(id, damage, isCrit);
-      // Knockback / Telekinesis pull
       const dir = new THREE.Vector3().subVectors(er.position, center);
       dir.y = 0;
       if (dir.lengthSq() > 0.01) {
@@ -260,11 +355,9 @@ function applyAreaDamage(
       spawnParticles([er.position.x, er.position.y + 1.2, er.position.z], color, 8, 5, 0.18);
     }
   });
+  return hits;
 }
 
-/**
- * Renders active projectiles (player + enemy) & floating 3D damage numbers.
- */
 export const CombatSystem: React.FC = () => {
   const phase = useGameStore((s) => s.phase);
   const floatingDamages = useGameStore((s) => s.floatingDamages);
@@ -276,16 +369,18 @@ export const CombatSystem: React.FC = () => {
     const dt = Math.min(rawDelta, 0.05);
     const store = useGameStore.getState();
     const now = performance.now();
+    const slowFactor = now < runtime.slowMoUntil ? runtime.slowMoFactor : 1;
 
     for (let i = runtime.projectiles.length - 1; i >= 0; i--) {
       const p = runtime.projectiles[i];
-      p.life -= dt;
+      const stepDt = p.owner === 'enemy' ? dt * slowFactor : dt;
+      p.life -= stepDt;
       if (p.life <= 0) {
         runtime.projectiles.splice(i, 1);
         continue;
       }
 
-      p.position.addScaledVector(p.velocity, dt);
+      p.position.addScaledVector(p.velocity, stepDt);
 
       if (p.owner === 'player') {
         let consumed = false;
@@ -297,7 +392,7 @@ export const CombatSystem: React.FC = () => {
           const dz = er.position.z - p.position.z;
           if (dx * dx + dy * dy + dz * dz <= (hitDist + p.radius) ** 2) {
             p.hitIds.add(id);
-            const isCrit = Math.random() < 0.2;
+            const isCrit = Math.random() < (now < runtime.trackingUntil ? 0.45 : 0.2);
             store.damageEnemy(id, p.damage, isCrit);
             if (p.stunDuration) {
               er.stunUntil = Math.max(er.stunUntil, now + p.stunDuration * 1000);
@@ -315,7 +410,6 @@ export const CombatSystem: React.FC = () => {
           runtime.projectiles.splice(i, 1);
         }
       } else {
-        // Enemy projectile hitting player
         const dx = runtime.playerPos.x - p.position.x;
         const dy = runtime.playerPos.y + 1.1 - p.position.y;
         const dz = runtime.playerPos.z - p.position.z;
@@ -326,7 +420,6 @@ export const CombatSystem: React.FC = () => {
       }
     }
 
-    // Sync mesh pool to active projectiles
     for (let i = 0; i < MAX_PROJECTILE_MESHES; i++) {
       const m = meshRefs.current[i];
       if (!m) continue;
@@ -337,7 +430,7 @@ export const CombatSystem: React.FC = () => {
       }
       m.visible = true;
       m.position.copy(p.position);
-      const isBeam = p.effectType === 'cosmic' && p.piercing;
+      const isBeam = p.piercing;
       m.scale.set(p.radius, p.radius, isBeam ? p.radius * 3.8 : p.radius * 1.4);
       if (p.velocity.lengthSq() > 0.1) {
         m.lookAt(
@@ -362,11 +455,10 @@ export const CombatSystem: React.FC = () => {
           visible={false}
         >
           <octahedronGeometry args={[0.65, 1]} />
-          <meshBasicMaterial color="#00ff88" toneMapped={false} />
+          <meshBasicMaterial color="#39ff14" toneMapped={false} />
         </mesh>
       ))}
 
-      {/* Floating Damage Numbers */}
       {floatingDamages.map((d) => (
         <Html key={d.id} position={d.position} center distanceFactor={14} occlude={false}>
           <div

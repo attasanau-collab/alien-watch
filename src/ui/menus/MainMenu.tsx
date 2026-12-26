@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Award, Play, RotateCcw, Settings, Sparkles, Watch, X } from 'lucide-react';
+import { Award, FolderCog, Play, RotateCcw, Settings, Sparkles, Watch, X } from 'lucide-react';
 import { useGameStore } from '../../stores/useGameStore';
 import { GraphicsQuality } from '../../game/core/types';
 
@@ -11,6 +11,7 @@ export const MainMenu: React.FC = () => {
   const continueGame = useGameStore((s) => s.continueGame);
   const updateSettings = useGameStore((s) => s.updateSettings);
   const resetSave = useGameStore((s) => s.resetSave);
+  const openAssetManager = useGameStore((s) => s.openAssetManager);
 
   const [subModal, setSubModal] = useState<'none' | 'settings' | 'credits'>('none');
 
@@ -49,10 +50,12 @@ export const MainMenu: React.FC = () => {
           <Watch size={20} />
         </div>
         <div>
-          <div style={{ fontSize: 11, letterSpacing: '0.24em', color: '#00ff88', fontWeight: 800 }}>
-            OPEN WORLD 3D TRANSFORMATION ACTION ADVENTURE
+          <div style={{ fontSize: 11, letterSpacing: '0.24em', color: '#39ff14', fontWeight: 800 }}>
+            BEN 10 CLASSIC — OMNITRIX TRANSFORMATION SYSTEM
           </div>
-          <div style={{ fontSize: 12, color: '#94a3b8' }}>NOVA FRONTIER • 10 ORIGINAL ALIEN FORMS • 5 ZONES • 3 BOSSES</div>
+          <div style={{ fontSize: 12, color: '#94a3b8' }}>
+            10 ORIGINAL CLASSIC ALIENS • DYNAMIC GLB/GLTF LOADER • 5 ZONES • 3 BOSSES
+          </div>
         </div>
       </div>
 
@@ -84,12 +87,13 @@ export const MainMenu: React.FC = () => {
         >
           A W A K E N I N G
         </div>
-        <p style={{ fontSize: 14, color: '#cbd5e1', lineHeight: 1.65, marginBottom: 28 }}>
-          ออกสำรวจโลก 3D เปิดกว้างแห่ง Nova Frontier ปลดปล่อยพลังจากอุปกรณ์ต่างดาวปริศนา
-          แปลงร่างเป็น 10 สิ่งมีชีวิตต่างดาวต้นฉบับ ต่อสู้กับศัตรูและบอสทั้ง 3 ตน เพื่อค้นหาความลับของต้นกำเนิดพลัง
+        <p style={{ fontSize: 14, color: '#cbd5e1', lineHeight: 1.65, marginBottom: 24 }}>
+          รับบท <strong>Ben Tennyson</strong> ผู้ครอบครอง Classic Omnitrix พร้อมเอเลี่ยนต้นฉบับทั้ง 10 ตัว
+          (Heatblast, Wildmutt, Diamondhead, XLR8, Grey Matter, Four Arms, Stinkfly, Ripjaws, Upgrade, Ghostfreak)
+          รองรับการนำเข้าโมเดล 3D GLB/GLTF และ Animation ของคุณเองได้ทันที
         </p>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 11, maxWidth: 320 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 340 }}>
           {hasSave && (
             <button className="sci-btn primary" onClick={continueGame}>
               <Play size={18} /> Continue Game (เล่นต่อ)
@@ -100,6 +104,13 @@ export const MainMenu: React.FC = () => {
             onClick={startNewGame}
           >
             <Sparkles size={18} /> New Game (เริ่มเกมใหม่)
+          </button>
+          <button
+            className="sci-btn"
+            style={{ borderColor: '#39ff14', color: '#86efac' }}
+            onClick={openAssetManager}
+          >
+            <FolderCog size={17} /> Developer Asset Manager (ตรวจโมเดล GLB)
           </button>
           <button className="sci-btn secondary" onClick={() => setSubModal('settings')}>
             <Settings size={17} /> Settings (ตั้งค่า)

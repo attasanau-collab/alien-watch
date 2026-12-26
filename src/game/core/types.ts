@@ -1,30 +1,30 @@
 export type FormId =
   | 'human'
-  | 'ignitor'
-  | 'aquabite'
-  | 'titan_rock'
-  | 'flasher'
-  | 'psychon'
-  | 'sky_fang'
-  | 'voltex'
-  | 'nightmare'
-  | 'thorn'
-  | 'cosmor';
+  | 'heatblast'
+  | 'wildmutt'
+  | 'diamondhead'
+  | 'xlr8'
+  | 'greymatter'
+  | 'fourarms'
+  | 'stinkfly'
+  | 'ripjaws'
+  | 'upgrade'
+  | 'ghostfreak';
 
 export type AlienId = Exclude<FormId, 'human'>;
 
 export type ElementType =
   | 'HUMAN'
   | 'FIRE'
-  | 'WATER'
-  | 'EARTH'
+  | 'SENSORY'
+  | 'CRYSTAL'
   | 'SPEED'
-  | 'PSYCHIC'
-  | 'AIR'
-  | 'ELECTRIC'
-  | 'SHADOW'
-  | 'NATURE'
-  | 'COSMIC';
+  | 'INTELLECT'
+  | 'STRENGTH'
+  | 'FLIGHT'
+  | 'AQUATIC'
+  | 'TECH'
+  | 'GHOST';
 
 export type ZoneId =
   | 'nova_city'
@@ -35,18 +35,91 @@ export type ZoneId =
 
 export type GraphicsQuality = 'LOW' | 'MEDIUM' | 'HIGH';
 
-export type GamePhase = 'menu' | 'playing' | 'watch' | 'paused' | 'dialogue' | 'gameover' | 'victory';
+export type GamePhase =
+  | 'menu'
+  | 'playing'
+  | 'watch'
+  | 'paused'
+  | 'dialogue'
+  | 'gameover'
+  | 'victory'
+  | 'asset_manager';
+
+export type AnimationStateKey =
+  | 'idle'
+  | 'walk'
+  | 'run'
+  | 'sprint'
+  | 'jump'
+  | 'fall'
+  | 'attack'
+  | 'attack_01'
+  | 'attack_02'
+  | 'skill'
+  | 'fly'
+  | 'swim'
+  | 'transform';
+
+export type AnimationMapping = Partial<Record<AnimationStateKey, string>>;
+
+export type AssetLoadStatus = 'IDLE' | 'LOADING' | 'LOADED' | 'MISSING' | 'ERROR';
+
+export interface AlienModelConfig {
+  modelPath: string;
+  gltfFallbackPath: string;
+  scale: number;
+  positionOffset: [number, number, number];
+  rotationOffset: [number, number, number];
+  animationMapping: AnimationMapping;
+}
+
+export interface AlienModelOverride {
+  scale?: number;
+  positionOffset?: [number, number, number];
+  rotationOffset?: [number, number, number];
+  animationMapping?: AnimationMapping;
+}
+
+export interface ColliderConfig {
+  halfHeight: number;
+  radius: number;
+  visualYOffset: number;
+}
+
+export type AbilityEffectKind =
+  | 'melee'
+  | 'projectile'
+  | 'aoe'
+  | 'dash'
+  | 'shield'
+  | 'heal'
+  | 'beam'
+  | 'trap'
+  | 'cloak'
+  | 'flight'
+  | 'track'
+  | 'slowmo'
+  | 'hack'
+  | 'slime'
+  | 'bite'
+  | 'assimilate'
+  | 'possess'
+  | 'intangible'
+  | 'crystal_spike'
+  | 'super_jump';
 
 export interface AbilityDef {
   id: string;
   name: string;
   description: string;
-  key: 'F' | 'R' | '1' | '2' | '3' | '4';
+  slotLabel: 'BASIC' | 'SECONDARY' | 'SPECIAL' | 'ULTIMATE';
+  key: 'F' | '1' | '2' | 'R';
   damage: number;
   energyCost: number;
   cooldown: number;
   range: number;
-  type: 'melee' | 'projectile' | 'aoe' | 'dash' | 'shield' | 'heal' | 'beam' | 'trap' | 'cloak' | 'flight';
+  duration: number;
+  type: AbilityEffectKind;
   color: string;
   isUltimate?: boolean;
 }
@@ -58,8 +131,11 @@ export interface AlienStats {
   jumpForce: number;
   attackPower: number;
   defense: number;
+  swimSpeedMultiplier?: number;
   canDoubleJump?: boolean;
   canFly?: boolean;
+  canSwim?: boolean;
+  isSmall?: boolean;
   scale: number;
 }
 
@@ -67,6 +143,8 @@ export interface AlienDef {
   id: FormId;
   code: string;
   name: string;
+  species: string;
+  homeworld: string;
   title: string;
   element: ElementType;
   primaryColor: string;
@@ -74,6 +152,8 @@ export interface AlienDef {
   glowColor: string;
   description: string;
   combatStyle: string;
+  modelConfig: AlienModelConfig;
+  collider: ColliderConfig;
   stats: AlienStats;
   abilities: [AbilityDef, AbilityDef, AbilityDef];
   ultimate: AbilityDef;

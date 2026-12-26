@@ -18,7 +18,12 @@ export const GameScene: React.FC = () => {
   const phase = useGameStore((s) => s.phase);
   const preset = GRAPHICS_PRESETS[graphicsQuality];
 
-  const physicsPaused = phase === 'paused' || phase === 'menu' || phase === 'gameover' || phase === 'victory';
+  const physicsPaused =
+    phase === 'paused' ||
+    phase === 'menu' ||
+    phase === 'gameover' ||
+    phase === 'victory' ||
+    phase === 'asset_manager';
 
   return (
     <div style={{ position: 'fixed', inset: 0, width: '100vw', height: '100vh', background: '#040814' }}>

@@ -103,11 +103,14 @@ const EnemyUnit: React.FC<EnemyUnitProps> = ({ enemy }) => {
     }
 
     const now = performance.now();
+    // Apply XLR8 Hyper-Speed Slow-Motion effect to all enemy AI & movement!
+    const aiDt = now < runtime.slowMoUntil ? dt * runtime.slowMoFactor : dt;
+
     const playerPos = runtime.playerPos;
     const dx = playerPos.x - er.position.x;
     const dz = playerPos.z - er.position.z;
     const distToPlayer = Math.hypot(dx, dz);
-    const playerCloaked = now < runtime.playerCloakUntil;
+    const playerCloaked = now < runtime.playerCloakUntil || now < runtime.playerIntangibleUntil;
 
     // Boss engagement range detection
     if (isBoss && enemy.bossId) {
@@ -119,9 +122,9 @@ const EnemyUnit: React.FC<EnemyUnitProps> = ({ enemy }) => {
     }
 
     // Apply knockback velocity decay
-    er.position.x += er.velocity.x * dt;
-    er.position.z += er.velocity.z * dt;
-    er.velocity.multiplyScalar(Math.max(0, 1 - dt * 6));
+    er.position.x += er.velocity.x * aiDt;
+    er.position.z += er.velocity.z * aiDt;
+    er.velocity.multiplyScalar(Math.max(0, 1 - aiDt * 6));
 
     const detectRange = isBoss ? 34 : 23;
     const attackRange =
@@ -145,16 +148,16 @@ const EnemyUnit: React.FC<EnemyUnitProps> = ({ enemy }) => {
         er.state = 'retreat';
         const nx = -dx / Math.max(0.01, distToPlayer);
         const nz = -dz / Math.max(0.01, distToPlayer);
-        er.position.x += nx * enemy.speed * 0.85 * dt;
-        er.position.z += nz * enemy.speed * 0.85 * dt;
+        er.position.x += nx * enemy.speed * 0.85 * aiDt;
+        er.position.z += nz * enemy.speed * 0.85 * aiDt;
         er.rotationY = Math.atan2(nx, nz);
       } else if (distToPlayer > attackRange) {
         er.state = 'chase';
         const nx = dx / Math.max(0.01, distToPlayer);
         const nz = dz / Math.max(0.01, distToPlayer);
         const phaseSpeedMult = isBoss && (enemy.phase ?? 1) >= 2 ? 1.32 : 1;
-        er.position.x += nx * enemy.speed * phaseSpeedMult * dt;
-        er.position.z += nz * enemy.speed * phaseSpeedMult * dt;
+        er.position.x += nx * enemy.speed * phaseSpeedMult * aiDt;
+        er.position.z += nz * enemy.speed * phaseSpeedMult * aiDt;
         er.rotationY = Math.atan2(nx, nz);
       } else {
         er.state = 'attack';
@@ -162,7 +165,7 @@ const EnemyUnit: React.FC<EnemyUnitProps> = ({ enemy }) => {
       }
 
       // Attack execution
-      er.attackCooldown -= dt;
+      er.attackCooldown -= aiDt;
       if (er.attackCooldown <= 0 && distToPlayer <= (isBoss ? 22 : attackRange + 1.2)) {
         const isPhase2 = isBoss && (enemy.phase ?? 1) >= 2;
 
@@ -266,12 +269,15 @@ const EnemyUnit: React.FC<EnemyUnitProps> = ({ enemy }) => {
       bodyRef.current.rotation.z = stunned ? Math.sin(er.animTime * 22) * 0.22 : 0;
     }
 
-    // Lock-on target reticle
+    // Lock-on target reticle (or Wildmutt Sensory Tracking highlight!)
     if (lockRingRef.current) {
       const isLocked = runtime.lockedEnemyId === enemy.id;
-      lockRingRef.current.visible = isLocked;
-      if (isLocked) {
+      const isTracked = now < runtime.trackingUntil;
+      lockRingRef.current.visible = isLocked || isTracked;
+      if (isLocked || isTracked) {
         lockRingRef.current.rotation.z += dt * 3;
+        const mat = lockRingRef.current.material as THREE.MeshBasicMaterial;
+        mat.color.set(isLocked ? '#facc15' : '#f97316');
       }
     }
   });

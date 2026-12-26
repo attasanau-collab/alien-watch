@@ -6,6 +6,7 @@ import { AlienWatchWheel } from './ui/watch/AlienWatchWheel';
 import { MainMenu } from './ui/menus/MainMenu';
 import { PauseMenu } from './ui/menus/PauseMenu';
 import { DialogueAndResultOverlay } from './ui/menus/DialogueModal';
+import { AssetManagerModal } from './ui/dev/AssetManagerModal';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -64,6 +65,7 @@ export function App() {
       <AlienWatchWheel />
       <PauseMenu />
       <DialogueAndResultOverlay />
+      <AssetManagerModal />
     </GameErrorBoundary>
   );
 }

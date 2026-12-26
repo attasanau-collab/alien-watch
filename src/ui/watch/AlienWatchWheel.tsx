@@ -1,14 +1,60 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { ChevronLeft, ChevronRight, Sparkles, User, X, Zap } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Cpu,
+  Eye,
+  Flame,
+  FolderCog,
+  Ghost,
+  Hammer,
+  Hexagon,
+  PawPrint,
+  User,
+  Waves,
+  Wind,
+  X,
+  Zap,
+} from 'lucide-react';
 import { ALIEN_IDS, FORMS } from '../../game/aliens/alienData';
 import { AlienCharacterModel } from '../../game/aliens/AlienModels';
+import { alienModelLoader } from '../../game/assets/AlienModelLoader';
+import { AlienId } from '../../game/core/types';
 import { useGameStore } from '../../stores/useGameStore';
 
+function getClassicAlienIcon(id: AlienId) {
+  switch (id) {
+    case 'heatblast':
+      return Flame;
+    case 'wildmutt':
+      return PawPrint;
+    case 'diamondhead':
+      return Hexagon;
+    case 'xlr8':
+      return Zap;
+    case 'greymatter':
+      return Eye;
+    case 'fourarms':
+      return Hammer;
+    case 'stinkfly':
+      return Wind;
+    case 'ripjaws':
+      return Waves;
+    case 'upgrade':
+      return Cpu;
+    case 'ghostfreak':
+      return Ghost;
+  }
+}
+
 /**
- * Futuristic Holographic ALIEN WATCH Transformation Selector.
- * Displays all 10 unique Aliens on a glowing radial watch dial, live 3D rotating alien preview,
- * element badge, stats bars, abilities, Ultimate preview, Confirm Transform, Revert, and Cancel.
+ * Authentic Ben 10 Classic Omnitrix Selection Wheel.
+ * Features classic black/silver Omnitrix dial housing, neon green hourglass glow,
+ * 10 Classic Alien icons around the rotating dial, real GLB 3D preview (when loaded)
+ * or honest Missing Asset hologram indicator, full stats & abilities, and instant transform.
  */
 export const AlienWatchWheel: React.FC = () => {
   const phase = useGameStore((s) => s.phase);
@@ -21,12 +67,25 @@ export const AlienWatchWheel: React.FC = () => {
   const rotateWatchIndex = useGameStore((s) => s.rotateWatchIndex);
   const transformTo = useGameStore((s) => s.transformTo);
   const closeWatchWheel = useGameStore((s) => s.closeWatchWheel);
+  const openAssetManager = useGameStore((s) => s.openAssetManager);
+
+  const [, setLoaderTick] = useState(0);
+
+  useEffect(() => {
+    if (phase !== 'watch') return;
+    const unsub = alienModelLoader.subscribe(() => setLoaderTick((v) => v + 1));
+    const selectedId = ALIEN_IDS[selectedIndex] || ALIEN_IDS[0];
+    alienModelLoader.loadAlienModel(selectedId).catch(() => {});
+    return unsub;
+  }, [phase, selectedIndex]);
 
   if (phase !== 'watch') return null;
 
   const selectedId = ALIEN_IDS[selectedIndex] || ALIEN_IDS[0];
   const alien = FORMS[selectedId];
   const m = mastery[selectedId];
+  const diag = alienModelLoader.getDiagnostics(selectedId);
+  const SelectedIcon = getClassicAlienIcon(selectedId);
 
   return (
     <div
@@ -38,106 +97,170 @@ export const AlienWatchWheel: React.FC = () => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'radial-gradient(circle at center, rgba(0, 255, 136, 0.14), rgba(3, 8, 22, 0.88) 70%)',
-        backdropFilter: 'blur(8px)',
-        padding: 16,
-        animation: 'popScale 0.18s ease-out',
+        background: 'radial-gradient(circle at center, rgba(57, 255, 20, 0.16), rgba(3, 8, 16, 0.92) 72%)',
+        backdropFilter: 'blur(9px)',
+        padding: 14,
+        animation: 'popScale 0.16s ease-out',
       }}
     >
       <div
         className="sci-panel"
         style={{
-          width: 'min(960px, 96vw)',
+          width: 'min(980px, 96vw)',
           maxHeight: '94vh',
           overflowY: 'auto',
           padding: '14px 20px',
-          borderColor: alien.glowColor,
-          boxShadow: `0 0 42px ${alien.glowColor}33`,
+          borderColor: '#39ff14',
+          boxShadow: '0 0 44px rgba(57, 255, 20, 0.28), inset 0 0 26px rgba(57, 255, 20, 0.08)',
         }}
       >
-        {/* Top Bar */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+        {/* Top Omnitrix Header */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 8,
+            marginBottom: 10,
+          }}
+        >
           <div>
-            <div style={{ fontSize: 11, letterSpacing: '0.18em', color: '#00ff88', fontWeight: 800 }}>
-              ALIEN WATCH // HOLOGRAPHIC DNA MATRIX
+            <div style={{ fontSize: 11, letterSpacing: '0.2em', color: '#39ff14', fontWeight: 900 }}>
+              CLASSIC OMNITRIX // BEN 10 ORIGINAL SERIES
             </div>
-            <div style={{ fontSize: 13, color: '#94a3b8' }}>
-              เลือก 1 ใน 10 ร่างเอเลี่ยน • ปุ่ม A/D หรือคลิกวงล้อ • พลังงานนาฬิกา: {Math.round(watchEnergy)}/
+            <div style={{ fontSize: 12, color: '#94a3b8' }}>
+              หมุนเลือกเอเลี่ยนทั้ง 10 ตัว (A/D หรือ Scroll หรือคลิกวงล้อ) • พลังงาน Omnitrix: {Math.round(watchEnergy)}/
               {maxWatchEnergy}
             </div>
           </div>
-          <button
-            className="sci-btn secondary"
-            style={{ padding: '7px 12px', fontSize: 12 }}
-            onClick={closeWatchWheel}
-          >
-            <X size={16} /> ยกเลิก [ESC / Q]
-          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              className="sci-btn secondary"
+              style={{ padding: '6px 11px', fontSize: 11, borderColor: 'rgba(57,255,20,0.45)', color: '#86efac' }}
+              onClick={openAssetManager}
+            >
+              <FolderCog size={14} /> Asset Manager [M]
+            </button>
+            <button
+              className="sci-btn secondary"
+              style={{ padding: '6px 11px', fontSize: 11 }}
+              onClick={closeWatchWheel}
+            >
+              <X size={15} /> ยกเลิก [ESC / Q]
+            </button>
+          </div>
         </div>
 
-        {/* Main 2-Column Layout: Left = Radial Watch Dial + 3D Preview | Right = Stats & Abilities */}
+        {/* 2-Column Layout */}
         <div
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-            gap: 22,
+            gap: 20,
             alignItems: 'center',
           }}
         >
-          {/* LEFT: Radial Holographic Watch Dial with Live 3D Alien Preview in Center */}
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+          {/* LEFT: CLASSIC OMNITRIX DIAL HOUSING */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
             <div
               style={{
                 position: 'relative',
-                width: 310,
-                height: 310,
+                width: 316,
+                height: 316,
                 borderRadius: '50%',
-                border: '2px solid rgba(0, 255, 136, 0.5)',
-                background: 'radial-gradient(circle, rgba(0, 255, 136, 0.16), rgba(4, 10, 24, 0.92) 72%)',
-                boxShadow: `0 0 36px ${alien.glowColor}44, inset 0 0 28px rgba(0, 255, 136, 0.2)`,
+                border: '6px solid #2b3440',
+                outline: '3px solid #39ff14',
+                background:
+                  'radial-gradient(circle, rgba(57, 255, 20, 0.24) 0%, rgba(12, 24, 16, 0.94) 58%, #0c1118 100%)',
+                boxShadow: '0 0 42px rgba(57, 255, 20, 0.38), inset 0 0 32px rgba(57, 255, 20, 0.28)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
-              {/* Center Live 3D Rotating Preview */}
+              {/* Classic Omnitrix Hourglass Background Silhouette */}
+              <svg
+                viewBox="0 0 100 100"
+                style={{
+                  position: 'absolute',
+                  width: 196,
+                  height: 196,
+                  opacity: 0.2,
+                  pointerEvents: 'none',
+                }}
+              >
+                <polygon points="15,10 85,10 50,50 85,90 15,90 50,50" fill="#39ff14" />
+              </svg>
+
+              {/* Center Holographic Preview (Real 3D GLB when loaded, or Classic Green Hologram + Missing Badge) */}
               <div
                 style={{
+                  position: 'relative',
                   width: 174,
                   height: 174,
                   borderRadius: '50%',
                   overflow: 'hidden',
-                  border: `2px solid ${alien.glowColor}`,
-                  background: 'radial-gradient(circle at 50% 35%, rgba(255,255,255,0.08), rgba(4, 10, 24, 0.96))',
-                  boxShadow: `inset 0 0 22px ${alien.glowColor}55`,
+                  border: '3px solid #39ff14',
+                  background: 'radial-gradient(circle at 50% 35%, rgba(57,255,20,0.22), rgba(4, 14, 10, 0.95))',
+                  boxShadow: 'inset 0 0 26px rgba(57,255,20,0.45)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}
               >
-                <Canvas camera={{ position: [0, 1.3, 3.6], fov: 44 }} dpr={[1, 1.5]}>
-                  <ambientLight intensity={1.1} />
-                  <directionalLight position={[3, 5, 4]} intensity={1.8} />
-                  <pointLight position={[-3, 2, 2]} color={alien.glowColor} intensity={5} />
-                  <Suspense fallback={null}>
-                    <group position={[0, -1.05, 0]} scale={0.85}>
-                      <AlienCharacterModel form={selectedId} previewMode />
-                    </group>
-                  </Suspense>
-                </Canvas>
+                {diag.status === 'LOADED' ? (
+                  <Canvas camera={{ position: [0, 1.25, 3.6], fov: 44 }} dpr={[1, 1.5]}>
+                    <ambientLight intensity={1.2} />
+                    <directionalLight position={[3, 5, 4]} intensity={1.8} />
+                    <pointLight position={[-3, 2, 2]} color="#39ff14" intensity={5} />
+                    <Suspense fallback={null}>
+                      <group position={[0, -0.95, 0]}>
+                        <AlienCharacterModel form={selectedId} previewMode />
+                      </group>
+                    </Suspense>
+                  </Canvas>
+                ) : (
+                  <div style={{ textAlign: 'center', padding: 12 }}>
+                    <SelectedIcon
+                      size={52}
+                      color="#39ff14"
+                      style={{ filter: 'drop-shadow(0 0 12px #39ff14)', marginBottom: 6 }}
+                    />
+                    <div style={{ fontSize: 11, fontWeight: 900, color: '#f59e0b' }}>
+                      {diag.status === 'LOADING' ? 'LOADING GLB...' : 'MISSING 3D MODEL'}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 9,
+                        color: '#cbd5e1',
+                        fontFamily: 'monospace',
+                        marginTop: 2,
+                        wordBreak: 'break-all',
+                      }}
+                    >
+                      /assets/aliens/{selectedId}/model.glb
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* 10 Radial Alien Nodes around Watch Bezel */}
+              {/* 10 Classic Alien Selection Nodes around the Dial */}
               {ALIEN_IDS.map((id, idx) => {
                 const aDef = FORMS[id];
+                const Icon = getClassicAlienIcon(id);
                 const angle = (idx / ALIEN_IDS.length) * Math.PI * 2 - Math.PI / 2;
                 const radius = 128;
-                const x = 155 + Math.cos(angle) * radius;
-                const y = 155 + Math.sin(angle) * radius;
+                const x = 152 + Math.cos(angle) * radius;
+                const y = 152 + Math.sin(angle) * radius;
                 const active = idx === selectedIndex;
+                const st = alienModelLoader.getDiagnostics(id).status;
 
                 return (
                   <button
                     key={id}
                     onClick={() => selectWatchIndex(idx)}
-                    title={`${aDef.code} ${aDef.name} (${aDef.element})`}
+                    title={`${aDef.code} ${aDef.name} (${st})`}
                     style={{
                       position: 'absolute',
                       left: x - 24,
@@ -145,66 +268,95 @@ export const AlienWatchWheel: React.FC = () => {
                       width: 48,
                       height: 48,
                       borderRadius: '50%',
-                      border: `2px solid ${active ? '#ffffff' : aDef.glowColor}`,
+                      border: `2px solid ${active ? '#ffffff' : '#39ff14'}`,
                       background: active
-                        ? `radial-gradient(circle, ${aDef.glowColor}, ${aDef.primaryColor})`
-                        : 'rgba(6, 14, 30, 0.92)',
-                      color: active ? '#020617' : aDef.glowColor,
+                        ? 'radial-gradient(circle, #39ff14, #15803d)'
+                        : 'rgba(8, 16, 12, 0.94)',
+                      color: active ? '#021206' : '#39ff14',
                       fontWeight: 900,
-                      fontSize: 11,
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      boxShadow: active ? `0 0 22px ${aDef.glowColor}` : 'none',
+                      boxShadow: active ? '0 0 24px #39ff14' : '0 0 8px rgba(57,255,20,0.2)',
                       transform: active ? 'scale(1.18)' : 'scale(1)',
                       transition: 'all 0.14s ease',
                     }}
                   >
-                    <span>{String(idx + 1).padStart(2, '0')}</span>
-                    <span style={{ fontSize: 7, letterSpacing: '0.03em' }}>{aDef.name.slice(0, 4)}</span>
+                    <Icon size={16} />
+                    <span style={{ fontSize: 7, fontWeight: 900, marginTop: 1 }}>
+                      {aDef.name.split(' ')[0].slice(0, 5).toUpperCase()}
+                    </span>
+                    {/* Tiny status dot: green = LOADED, amber = MISSING */}
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: 2,
+                        right: 2,
+                        width: 7,
+                        height: 7,
+                        borderRadius: '50%',
+                        background: st === 'LOADED' ? '#22c55e' : '#f59e0b',
+                        border: '1px solid #020617',
+                      }}
+                    />
                   </button>
                 );
               })}
             </div>
 
-            {/* Rotate Controls */}
+            {/* Rotate Dial Buttons */}
             <div style={{ display: 'flex', gap: 10 }}>
-              <button className="sci-btn secondary" style={{ padding: '8px 14px' }} onClick={() => rotateWatchIndex(-1)}>
-                <ChevronLeft size={18} /> ก่อนหน้า
+              <button className="sci-btn secondary" style={{ padding: '7px 14px', fontSize: 12 }} onClick={() => rotateWatchIndex(-1)}>
+                <ChevronLeft size={16} /> หมุนซ้าย
               </button>
-              <button className="sci-btn secondary" style={{ padding: '8px 14px' }} onClick={() => rotateWatchIndex(1)}>
-                ถัดไป <ChevronRight size={18} />
+              <button className="sci-btn secondary" style={{ padding: '7px 14px', fontSize: 12 }} onClick={() => rotateWatchIndex(1)}>
+                หมุนขวา <ChevronRight size={16} />
               </button>
             </div>
           </div>
 
-          {/* RIGHT: Detailed Alien Info, Stats, Abilities, Transform CTA */}
+          {/* RIGHT: SELECTED CLASSIC ALIEN DETAILS */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <span
                     style={{
-                      fontSize: 11,
+                      fontSize: 10,
+                      fontWeight: 900,
+                      padding: '2px 8px',
+                      borderRadius: 99,
+                      background: 'rgba(57,255,20,0.16)',
+                      border: '1px solid #39ff14',
+                      color: '#39ff14',
+                    }}
+                  >
+                    #{alien.code} • {alien.species.toUpperCase()} ({alien.homeworld})
+                  </span>
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      fontSize: 10,
                       fontWeight: 800,
                       padding: '2px 8px',
                       borderRadius: 99,
-                      background: `${alien.glowColor}22`,
-                      border: `1px solid ${alien.glowColor}`,
-                      color: alien.glowColor,
+                      background: diag.status === 'LOADED' ? 'rgba(34,197,94,0.18)' : 'rgba(245,158,11,0.18)',
+                      border: `1px solid ${diag.status === 'LOADED' ? '#22c55e' : '#f59e0b'}`,
+                      color: diag.status === 'LOADED' ? '#4ade80' : '#fbbf24',
                     }}
                   >
-                    {alien.code} • {alien.element}
+                    {diag.status === 'LOADED' ? <CheckCircle2 size={11} /> : <AlertTriangle size={11} />}
+                    MODEL: {diag.status}
                   </span>
-                  <span style={{ fontSize: 11, color: '#94a3b8' }}>
-                    Mastery LV.{m.level} • Skill Rank {m.skillRank}
+                  <span style={{ fontSize: 10, color: '#94a3b8' }}>
+                    Mastery LV.{m.level}
                   </span>
                 </div>
-                <h2 style={{ fontSize: 24, fontWeight: 900, color: '#fff', marginTop: 2, letterSpacing: '0.04em' }}>
-                  {alien.name}
-                </h2>
-                <div style={{ fontSize: 11, color: alien.glowColor, fontWeight: 600 }}>{alien.title}</div>
+                <h2 style={{ fontSize: 25, fontWeight: 900, color: '#fff', marginTop: 3 }}>{alien.name}</h2>
+                <div style={{ fontSize: 11, color: alien.glowColor, fontWeight: 700 }}>{alien.title}</div>
               </div>
             </div>
 
@@ -215,30 +367,30 @@ export const AlienWatchWheel: React.FC = () => {
               style={{
                 display: 'grid',
                 gridTemplateColumns: '1fr 1fr',
-                gap: '8px 14px',
-                padding: 12,
+                gap: '6px 14px',
+                padding: '9px 12px',
                 borderRadius: 10,
-                background: 'rgba(4, 10, 24, 0.7)',
-                border: '1px solid rgba(255,255,255,0.08)',
+                background: 'rgba(4, 10, 18, 0.78)',
+                border: '1px solid rgba(57,255,20,0.2)',
               }}
             >
               {[
                 { label: 'HP', val: alien.stats.maxHealth, max: 350 },
-                { label: 'SPEED', val: Math.round(alien.stats.speed * 10), max: 160 },
+                { label: 'SPEED', val: Math.round(alien.stats.speed * 10), max: 165 },
                 { label: 'ATTACK', val: alien.stats.attackPower, max: 52 },
                 { label: 'DEFENSE', val: alien.stats.defense, max: 38 },
               ].map((s) => (
                 <div key={s.label}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 3 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, marginBottom: 2 }}>
                     <span style={{ color: '#94a3b8', fontWeight: 700 }}>{s.label}</span>
-                    <span style={{ color: '#fff', fontWeight: 700 }}>{s.val}</span>
+                    <span style={{ color: '#fff', fontWeight: 800 }}>{s.val}</span>
                   </div>
-                  <div style={{ height: 6, background: 'rgba(255,255,255,0.1)', borderRadius: 4, overflow: 'hidden' }}>
+                  <div style={{ height: 5, background: 'rgba(255,255,255,0.1)', borderRadius: 4, overflow: 'hidden' }}>
                     <div
                       style={{
                         width: `${Math.min(100, (s.val / s.max) * 100)}%`,
                         height: '100%',
-                        background: alien.glowColor,
+                        background: '#39ff14',
                       }}
                     />
                   </div>
@@ -246,8 +398,8 @@ export const AlienWatchWheel: React.FC = () => {
               ))}
             </div>
 
-            {/* Abilities List */}
-            <div style={{ display: 'grid', gap: 6 }}>
+            {/* 4 Classic Abilities */}
+            <div style={{ display: 'grid', gap: 5 }}>
               {[...alien.abilities, alien.ultimate].map((ab) => (
                 <div
                   key={ab.id}
@@ -255,48 +407,46 @@ export const AlienWatchWheel: React.FC = () => {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: 10,
-                    padding: '7px 10px',
+                    gap: 8,
+                    padding: '6px 10px',
                     borderRadius: 8,
-                    background: ab.isUltimate ? `${alien.glowColor}18` : 'rgba(15, 23, 42, 0.72)',
-                    border: ab.isUltimate ? `1px solid ${alien.glowColor}88` : '1px solid rgba(255,255,255,0.07)',
+                    background: ab.isUltimate ? 'rgba(57,255,20,0.12)' : 'rgba(12, 20, 34, 0.78)',
+                    border: ab.isUltimate ? '1px solid rgba(57,255,20,0.6)' : '1px solid rgba(255,255,255,0.08)',
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: 12, fontWeight: 800, color: ab.isUltimate ? alien.glowColor : '#f8fafc' }}>
-                      [{ab.key}] {ab.name} {ab.isUltimate && '★ ULTIMATE'}
+                    <div style={{ fontSize: 11, fontWeight: 800, color: ab.isUltimate ? '#39ff14' : '#f8fafc' }}>
+                      [{ab.key}] {ab.name} <span style={{ fontSize: 9, color: '#94a3b8' }}>({ab.slotLabel})</span>
                     </div>
-                    <div style={{ fontSize: 11, color: '#94a3b8' }}>{ab.description}</div>
+                    <div style={{ fontSize: 10, color: '#94a3b8' }}>{ab.description}</div>
                   </div>
-                  <div style={{ fontSize: 11, color: '#00f5d4', whiteSpace: 'nowrap', fontWeight: 700 }}>
-                    DMG {ab.damage}
+                  <div style={{ fontSize: 10, color: '#39ff14', whiteSpace: 'nowrap', fontWeight: 800 }}>
+                    DMG {ab.damage} • CD {ab.cooldown}s
                   </div>
                 </div>
               ))}
             </div>
 
-            {/* Action Buttons */}
-            <div style={{ display: 'flex', gap: 10, marginTop: 4, flexWrap: 'wrap' }}>
+            {/* Confirm Slam Omnitrix Button */}
+            <div style={{ display: 'flex', gap: 8, marginTop: 2, flexWrap: 'wrap' }}>
               <button
                 className="sci-btn primary"
-                style={{ flex: 1, minWidth: 180 }}
+                style={{
+                  flex: 1,
+                  minWidth: 190,
+                  background: 'linear-gradient(135deg, #39ff14, #16a34a)',
+                  color: '#021206',
+                }}
                 onClick={() => transformTo(selectedId)}
               >
-                <Zap size={18} /> แปลงร่างเป็น {alien.name} [ENTER]
+                <Zap size={17} /> กดหน้าปัดแปลงร่างเป็น {alien.name} [ENTER]
               </button>
               {currentForm !== 'human' && (
                 <button className="sci-btn secondary" onClick={() => transformTo('human')}>
-                  <User size={16} /> คืนร่างมนุษย์
+                  <User size={15} /> คืนร่าง Ben Tennyson
                 </button>
               )}
             </div>
-            {(alien.stats.canFly || alien.stats.canDoubleJump) && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#00f5d4' }}>
-                <Sparkles size={13} />
-                ความสามารถพิเศษ:{' '}
-                {alien.stats.canFly ? 'บินกลางอากาศได้ (กด SPACE ค้าง)' : 'กระโดด 2 จังหวะ (Double Jump)'}
-              </div>
-            )}
           </div>
         </div>
       </div>
