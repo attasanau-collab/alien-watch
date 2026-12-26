@@ -1,0 +1,480 @@
+import React, { useEffect, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { CapsuleCollider, RapierRigidBody, RigidBody } from '@react-three/rapier';
+import * as THREE from 'three';
+import { AlienCharacterModel } from '../aliens/AlienModels';
+import { FORMS } from '../aliens/alienData';
+import { WORLD_RADIUS } from '../core/constants';
+import { getTerrainHeight, getZoneAt } from '../core/worldHeight';
+import { runtime, spawnParticles } from '../core/runtime';
+import { clearAllInputs, inputState, resetInputPresses } from '../../stores/useInputStore';
+import { useGameStore } from '../../stores/useGameStore';
+import { executePlayerAbility } from '../combat/CombatSystem';
+import { audioManager } from '../audio/AudioManager';
+
+export const PlayerController: React.FC = () => {
+  const rbRef = useRef<RapierRigidBody>(null);
+  const visualRef = useRef<THREE.Group>(null);
+
+  const phase = useGameStore((s) => s.phase);
+  const currentForm = useGameStore((s) => s.currentForm);
+  const formDef = FORMS[currentForm];
+
+  const jumpsRemaining = useRef(1);
+  const footstepTimer = useRef(0);
+  const autoSaveTimer = useRef(0);
+  const dodgeCooldown = useRef(0);
+
+  // Global keyboard & mouse listeners
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const store = useGameStore.getState();
+      const code = e.code;
+
+      if (code === 'Escape') {
+        if (store.phase === 'watch') {
+          store.closeWatchWheel();
+        } else if (store.phase === 'playing') {
+          if (document.pointerLockElement) document.exitPointerLock();
+          store.setPhase('paused');
+        } else if (store.phase === 'paused') {
+          store.setPhase('playing');
+        } else if (store.phase === 'dialogue') {
+          store.advanceDialogue();
+        }
+        return;
+      }
+
+      if (code === 'KeyQ') {
+        if (store.phase === 'playing') {
+          store.openWatchWheel();
+        } else if (store.phase === 'watch') {
+          store.closeWatchWheel();
+        }
+        return;
+      }
+
+      if (store.phase === 'watch') {
+        if (code === 'ArrowRight' || code === 'KeyD') store.rotateWatchIndex(1);
+        if (code === 'ArrowLeft' || code === 'KeyA') store.rotateWatchIndex(-1);
+        if (code === 'Enter' || code === 'Space') {
+          const targetId = store.unlockedAliens[store.selectedWatchIndex];
+          if (targetId) store.transformTo(targetId);
+        }
+        return;
+      }
+
+      if (store.phase === 'dialogue') {
+        if (code === 'KeyE' || code === 'Space' || code === 'Enter') {
+          store.advanceDialogue();
+        }
+        return;
+      }
+
+      if (store.phase !== 'playing') return;
+
+      switch (code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          inputState.forward = true;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          inputState.backward = true;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          inputState.left = true;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          inputState.right = true;
+          break;
+        case 'ShiftLeft':
+        case 'ShiftRight':
+          inputState.sprint = true;
+          break;
+        case 'Space':
+          e.preventDefault();
+          if (!inputState.jump) inputState.jumpPressed = true;
+          inputState.jump = true;
+          break;
+        case 'KeyF':
+          inputState.attackPressed = true;
+          break;
+        case 'Digit1':
+          inputState.skill1Pressed = true;
+          break;
+        case 'Digit2':
+          inputState.skill2Pressed = true;
+          break;
+        case 'KeyR':
+        case 'Digit3':
+          inputState.ultimatePressed = true;
+          break;
+        case 'KeyE':
+          inputState.interactPressed = true;
+          break;
+        case 'KeyC':
+        case 'ControlLeft':
+          inputState.dodgePressed = true;
+          break;
+        case 'Tab':
+          e.preventDefault();
+          inputState.lockOnPressed = true;
+          break;
+        case 'KeyH':
+          store.revertToHuman(true);
+          break;
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      switch (e.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          inputState.forward = false;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          inputState.backward = false;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          inputState.left = false;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          inputState.right = false;
+          break;
+        case 'ShiftLeft':
+        case 'ShiftRight':
+          inputState.sprint = false;
+          break;
+        case 'Space':
+          inputState.jump = false;
+          break;
+      }
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+      if (useGameStore.getState().phase !== 'playing') return;
+      if (document.pointerLockElement || inputState.isMouseDragging) {
+        inputState.lookDeltaX += e.movementX;
+        inputState.lookDeltaY += e.movementY;
+      }
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      if (useGameStore.getState().phase !== 'playing') return;
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('button, input, select, .ui-interactive')) return;
+      if (e.button === 0) {
+        inputState.isMouseDragging = true;
+      }
+      if (e.button === 2) {
+        inputState.attackPressed = true;
+      }
+    };
+
+    const onMouseUp = () => {
+      inputState.isMouseDragging = false;
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      const store = useGameStore.getState();
+      if (store.phase === 'watch') {
+        store.rotateWatchIndex(e.deltaY > 0 ? 1 : -1);
+      } else if (store.phase === 'playing') {
+        inputState.zoomDelta += e.deltaY;
+      }
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      if (useGameStore.getState().phase === 'playing') {
+        e.preventDefault();
+      }
+    };
+
+    const onBlur = () => clearAllInputs();
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('wheel', onWheel, { passive: true });
+    window.addEventListener('contextmenu', onContextMenu);
+    window.addEventListener('blur', onBlur);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('contextmenu', onContextMenu);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
+  useFrame((_, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.05);
+    const store = useGameStore.getState();
+    const rb = rbRef.current;
+
+    // Handle pending teleport (New Game / Continue / Respawn)
+    if (rb && runtime.pendingTeleport) {
+      const [tx, ty, tz] = runtime.pendingTeleport;
+      const safeY = Math.max(ty, getTerrainHeight(tx, tz) + 1.6);
+      rb.setTranslation({ x: tx, y: safeY, z: tz }, true);
+      rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      runtime.playerPos.set(tx, safeY - 0.9, tz);
+      runtime.pendingTeleport = null;
+    }
+
+    if (store.phase !== 'playing') {
+      if (rb) {
+        const vel = rb.linvel();
+        rb.setLinvel({ x: vel.x * 0.82, y: vel.y, z: vel.z * 0.82 }, true);
+      }
+      resetInputPresses();
+      return;
+    }
+
+    // Core store tick (energy, form timer, respawns, toasts)
+    store.tickGame(dt);
+
+    // Periodic Auto-Save every 30s
+    autoSaveTimer.current += dt;
+    if (autoSaveTimer.current >= 30) {
+      autoSaveTimer.current = 0;
+      store.saveGame(true);
+    }
+
+    if (!rb) return;
+
+    const tPos = rb.translation();
+    const vel = rb.linvel();
+    const groundY = getTerrainHeight(tPos.x, tPos.z);
+    const feetY = tPos.y - 0.95;
+
+    // Safety floor clamp so player can NEVER fall through the world
+    if (feetY < groundY - 2.5) {
+      rb.setTranslation({ x: tPos.x, y: groundY + 1.5, z: tPos.z }, true);
+      rb.setLinvel({ x: vel.x, y: 0, z: vel.z }, true);
+    }
+
+    // Keep player within Nova Frontier world boundary
+    const distOrigin = Math.hypot(tPos.x, tPos.z);
+    if (distOrigin > WORLD_RADIUS - 8) {
+      const scale = (WORLD_RADIUS - 8) / distOrigin;
+      rb.setTranslation({ x: tPos.x * scale, y: tPos.y, z: tPos.z * scale }, true);
+    }
+
+    const grounded = feetY <= groundY + 0.35 && vel.y <= 0.65;
+    runtime.playerGrounded = grounded;
+    if (grounded) {
+      jumpsRemaining.current = formDef.stats.canDoubleJump ? 2 : 1;
+      runtime.playerFlying = false;
+    }
+
+    // Read directional input (WASD + Virtual Joystick)
+    let inX = (inputState.right ? 1 : 0) - (inputState.left ? 1 : 0) + inputState.joyX;
+    let inZ = (inputState.backward ? 1 : 0) - (inputState.forward ? 1 : 0) + inputState.joyY;
+    const mag = Math.hypot(inX, inZ);
+    if (mag > 1) {
+      inX /= mag;
+      inZ /= mag;
+    }
+
+    // Camera-relative movement direction
+    const camYaw = runtime.cameraYaw;
+    const sinY = Math.sin(camYaw);
+    const cosY = Math.cos(camYaw);
+    const moveX = inX * cosY + inZ * sinY;
+    const moveZ = -inX * sinY + inZ * cosY;
+
+    const isSprinting = inputState.sprint || mag > 0.92;
+    const targetSpeed = formDef.stats.speed * (isSprinting ? formDef.stats.sprintMultiplier : 1);
+
+    let nextVx = vel.x;
+    let nextVy = vel.y;
+    let nextVz = vel.z;
+
+    if (mag > 0.08) {
+      const accel = grounded ? 14 : 6.5;
+      nextVx = THREE.MathUtils.lerp(vel.x, moveX * targetSpeed, Math.min(1, dt * accel));
+      nextVz = THREE.MathUtils.lerp(vel.z, moveZ * targetSpeed, Math.min(1, dt * accel));
+
+      const desiredYaw = Math.atan2(moveX, moveZ);
+      let yawDiff = desiredYaw - runtime.playerYaw;
+      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+      runtime.playerYaw += yawDiff * Math.min(1, dt * 13);
+    } else {
+      const drag = grounded ? 12 : 2.5;
+      nextVx = THREE.MathUtils.lerp(vel.x, 0, Math.min(1, dt * drag));
+      nextVz = THREE.MathUtils.lerp(vel.z, 0, Math.min(1, dt * drag));
+    }
+
+    // Jump / Double Jump / Flight hover
+    if (inputState.jumpPressed) {
+      if (jumpsRemaining.current > 0) {
+        nextVy = formDef.stats.jumpForce;
+        jumpsRemaining.current -= 1;
+        audioManager.playJump();
+        spawnParticles([tPos.x, feetY + 0.2, tPos.z], formDef.glowColor, 10, 4, 0.16);
+      } else if (formDef.stats.canFly) {
+        runtime.playerFlying = !runtime.playerFlying;
+      }
+    }
+
+    // Sustained Flight / Hover when holding SPACE for Sky Fang, Psychon, Cosmor
+    if (formDef.stats.canFly && inputState.jump && !grounded) {
+      runtime.playerFlying = true;
+      nextVy = THREE.MathUtils.lerp(nextVy, 5.2, dt * 6);
+    } else if (runtime.playerFlying && formDef.stats.canFly) {
+      nextVy = THREE.MathUtils.lerp(nextVy, 0.4, dt * 5);
+    }
+
+    // Dodge Roll (C / Ctrl / Mobile Dodge)
+    if (inputState.dodgePressed && performance.now() > dodgeCooldown.current) {
+      dodgeCooldown.current = performance.now() + 1100;
+      const fx = Math.sin(runtime.playerYaw);
+      const fz = Math.cos(runtime.playerYaw);
+      nextVx = fx * 20;
+      nextVz = fz * 20;
+      nextVy = Math.max(nextVy, 2.5);
+      runtime.playerInvulnUntil = performance.now() + 450;
+      runtime.playerAction = 'dodge';
+      runtime.playerActionUntil = performance.now() + 340;
+      audioManager.playJump();
+      spawnParticles([tPos.x, feetY + 0.5, tPos.z], formDef.glowColor, 14, 5, 0.18);
+    }
+
+    // Lock-on Toggle (Tab)
+    if (inputState.lockOnPressed) {
+      if (runtime.lockedEnemyId) {
+        runtime.lockedEnemyId = null;
+        store.setLockedTarget(null);
+      } else {
+        let bestId: string | null = null;
+        let bestDist = 34;
+        runtime.enemies.forEach((er, id) => {
+          if (er.state === 'dead') return;
+          const d = er.position.distanceTo(runtime.playerPos);
+          if (d < bestDist) {
+            bestDist = d;
+            bestId = id;
+          }
+        });
+        runtime.lockedEnemyId = bestId;
+        if (bestId) {
+          const enemyInfo = store.enemies.find((e) => e.id === bestId);
+          if (enemyInfo) {
+            store.setLockedTarget(enemyInfo.name, enemyInfo.hp / enemyInfo.maxHp);
+          }
+        }
+      }
+    }
+
+    // Update locked enemy HP indicator
+    if (runtime.lockedEnemyId) {
+      const eInfo = store.enemies.find((e) => e.id === runtime.lockedEnemyId);
+      if (!eInfo || !eInfo.alive) {
+        runtime.lockedEnemyId = null;
+        store.setLockedTarget(null);
+      } else {
+        store.setLockedTarget(eInfo.name, eInfo.hp / eInfo.maxHp);
+      }
+    }
+
+    // Combat Ability Triggers
+    const applyBoost = (bx: number, by: number, bz: number) => {
+      nextVx = bx;
+      nextVy = by;
+      nextVz = bz;
+    };
+
+    if (inputState.attackPressed) {
+      const nowPerf = performance.now();
+      if (nowPerf > runtime.playerComboResetAt) {
+        runtime.playerCombo = 1;
+      } else {
+        runtime.playerCombo = (runtime.playerCombo % 3) + 1;
+      }
+      runtime.playerComboResetAt = nowPerf + 1400;
+      store.setCombo(runtime.playerCombo);
+      const comboMult = 1 + (runtime.playerCombo - 1) * 0.15;
+      executePlayerAbility(formDef.abilities[0], comboMult, applyBoost);
+    } else if (inputState.skill1Pressed) {
+      executePlayerAbility(formDef.abilities[1], 1, applyBoost);
+    } else if (inputState.skill2Pressed) {
+      executePlayerAbility(formDef.abilities[2], 1, applyBoost);
+    } else if (inputState.ultimatePressed) {
+      executePlayerAbility(formDef.ultimate, 1, applyBoost);
+    }
+
+    // Apply velocity to Rapier RigidBody
+    rb.setLinvel({ x: nextVx, y: nextVy, z: nextVz }, true);
+
+    // Sync runtime player state
+    runtime.playerPos.set(tPos.x, feetY, tPos.z);
+    runtime.playerVel.set(nextVx, nextVy, nextVz);
+    runtime.playerSpeed = Math.hypot(nextVx, nextVz);
+
+    // Update action state when timed action finishes
+    if (performance.now() > runtime.playerActionUntil) {
+      if (!grounded) {
+        runtime.playerAction = nextVy > 0 ? 'jump' : 'fall';
+      } else if (runtime.playerSpeed > 9) {
+        runtime.playerAction = 'run';
+      } else if (runtime.playerSpeed > 0.4) {
+        runtime.playerAction = 'walk';
+      } else {
+        runtime.playerAction = 'idle';
+      }
+    }
+
+    // Footsteps SFX
+    if (grounded && runtime.playerSpeed > 1.2) {
+      footstepTimer.current -= dt;
+      if (footstepTimer.current <= 0) {
+        audioManager.playFootstep();
+        footstepTimer.current = runtime.playerSpeed > 9 ? 0.28 : 0.42;
+      }
+    }
+
+    // Update visual mesh rotation
+    if (visualRef.current) {
+      visualRef.current.rotation.y = runtime.playerYaw;
+    }
+
+    // Detect Zone transitions
+    const zoneNow = getZoneAt(tPos.x, tPos.z);
+    if (zoneNow !== store.currentZone) {
+      store.enterZone(zoneNow);
+    }
+
+    resetInputPresses();
+  });
+
+  return (
+    <RigidBody
+      ref={rbRef}
+      colliders={false}
+      mass={1}
+      type="dynamic"
+      position={[0, 2, 14]}
+      enabledRotations={[false, false, false]}
+      linearDamping={0.4}
+    >
+      <CapsuleCollider args={[0.55, 0.4]} />
+      <group ref={visualRef} position={[0, -0.95, 0]}>
+        <AlienCharacterModel form={currentForm} />
+      </group>
+    </RigidBody>
+  );
+};
